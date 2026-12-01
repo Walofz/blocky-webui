@@ -178,7 +178,17 @@ export const dnsApi = {
 // ─── Logs ─────────────────────────────────────────────────────────────────────
 
 export const logsApi = {
-  list: (params?: { domain?: string; clientIP?: string; status?: string; recordType?: string; action?: string; limit?: number; offset?: number }) =>
+  list: (params?: {
+    domain?: string
+    clientIP?: string
+    status?: string
+    recordType?: string
+    action?: string
+    startTime?: string
+    endTime?: string
+    limit?: number
+    offset?: number
+  }) =>
     api.get<LogEntry[]>('/logs', { params }).then((r) => r.data),
   clear: (clearFiles = false) =>
     api.delete<{ cleared: boolean; removedBuffer: number; removedFiles: number }>('/logs', {

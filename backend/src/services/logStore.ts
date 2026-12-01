@@ -262,6 +262,8 @@ export function persistLog(entry: LogEntry): void {
 export async function queryPersistedLogs(opts: {
   limit?: number
   offset?: number
+  startTime?: string
+  endTime?: string
   domain?: string
   clientIP?: string
   status?: string
@@ -275,6 +277,14 @@ export async function queryPersistedLogs(opts: {
   const where: string[] = []
   const params: unknown[] = []
 
+  if (opts.startTime) {
+    where.push('timestamp >= ?')
+    params.push(opts.startTime)
+  }
+  if (opts.endTime) {
+    where.push('timestamp <= ?')
+    params.push(opts.endTime)
+  }
   if (opts.domain) {
     where.push('LOWER(domain) LIKE ?')
     params.push(`%${opts.domain.toLowerCase()}%`)

@@ -12,8 +12,20 @@ const LOG_DIR = process.env.LOG_DIR ?? path.join(process.env.CONFIG_DIR ?? path.
 
 // GET /api/logs — recent logs (with optional filters)
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
-  const { domain, clientIP, status, recordType, action, limit, offset } = req.query as Record<string, string>
+  const { domain, clientIP, status, recordType, action, limit, offset, startTime, endTime } =
+    req.query as Record<string, string>
   try {
+    const startTimestamp = startTime ? Date.parse(startTime) : undefined
+    const endTimestamp = endTime ? Date.parse(endTime) : undefined
+    if (
+      (startTime && !Number.isFinite(startTimestamp)) ||
+      (endTime && !Number.isFinite(endTimestamp)) ||
+      (startTimestamp !== undefined && endTimestamp !== undefined && startTimestamp > endTimestamp)
+    ) {
+      res.status(400).json({ error: 'Invalid log time range' })
+      return
+    }
+
     const parsedAction: 'allow' | 'block' | undefined = action === 'allow' || action === 'block'
       ? action
       : undefined
@@ -21,6 +33,8 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const parsedLimit = limit ? Number.parseInt(limit, 10) : 200
     const parsedOffset = offset ? Number.parseInt(offset, 10) : 0
     const filters = {
+      startTime,
+      endTime,
       domain,
       clientIP,
       status,

@@ -24,7 +24,7 @@ interface ReportPayload {
 type ReportRange = '1h' | '24h' | '7d' | 'all'
 type PdfLanguage = 'en' | 'th'
 const REPORT_LANGUAGE_STORAGE_KEY = 'blocky-report-language'
-const LOG_CHUNK_SIZE = 2000
+const LOG_PAGE_SIZE = 2000
 
 export default function Reports() {
   const [dashboard, setDashboard] = useState<DashboardData | null>(null)
@@ -36,51 +36,62 @@ export default function Reports() {
     return stored === 'th' || stored === 'en' ? stored : 'en'
   })
   const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null)
-  const [fetchLimit, setFetchLimit] = useState(LOG_CHUNK_SIZE)
-  const [hasMoreLogs, setHasMoreLogs] = useState(true)
   const previewFrameRef = useRef<HTMLIFrameElement>(null)
+  const loadRequestId = useRef(0)
   const labels = useMemo(() => getUiLabels(pdfLanguage), [pdfLanguage])
   const rangeOptions = useMemo(() => getRangeOptions(pdfLanguage), [pdfLanguage])
   const locale = pdfLanguage === 'th' ? 'th-TH' : 'en-US'
 
-  const load = async (limit = fetchLimit, isLoadMore = false) => {
+  const load = async (targetRange: ReportRange = range) => {
+    const requestId = ++loadRequestId.current
     try {
-      if (isLoadMore) {
-        setLoadingMore(true)
-      } else {
-        setLoading(true)
-      }
+      setLoading(true)
       setError(null)
-      const [dashboardData, recentLogs] = await Promise.all([
-        dashboardApi.get(),
-        logsApi.list({ limit }),
-      ])
+      setDashboard(null)
+      setLogs([])
+      const endTime = new Date().toISOString()
+      const rangeDurationMs =
+        targetRange === '1h'
+          ? 60 * 60 * 1000
+          : targetRange === '24h'
+            ? 24 * 60 * 60 * 1000
+            : targetRange === '7d'
+              ? 7 * 24 * 60 * 60 * 1000
+              : undefined
+      const startTime = rangeDurationMs === undefined
+        ? undefined
+        : new Date(Date.parse(endTime) - rangeDurationMs).toISOString()
+      const reportLogs: LogEntry[] = []
+      let offset = 0
+      let page: LogEntry[]
+
+      do {
+        page = await logsApi.list({
+          startTime,
+          endTime,
+          limit: LOG_PAGE_SIZE,
+          offset,
+        })
+        reportLogs.push(...page)
+        offset += page.length
+      } while (page.length === LOG_PAGE_SIZE)
+
+      const dashboardData = await dashboardApi.get()
+      if (requestId !== loadRequestId.current) return
       setDashboard(dashboardData)
-      setLogs(recentLogs)
-      setFetchLimit(limit)
-      setHasMoreLogs(recentLogs.length >= limit)
+      setLogs(reportLogs)
     } catch {
-      setError(labels.failedToGenerate)
+      if (requestId === loadRequestId.current) setError(labels.failedToGenerate)
     } finally {
-      if (isLoadMore) {
-        setLoadingMore(false)
-      } else {
-        setLoading(false)
-      }
+      if (requestId === loadRequestId.current) setLoading(false)
     }
   }
 
   useEffect(() => {
-    load(LOG_CHUNK_SIZE)
+    load('24h')
   }, [])
-
-  const loadMoreLogs = async () => {
-    const nextLimit = fetchLimit + LOG_CHUNK_SIZE
-    await load(nextLimit, true)
-  }
 
   useEffect(() => {
     window.localStorage.setItem(REPORT_LANGUAGE_STORAGE_KEY, pdfLanguage)
@@ -94,23 +105,7 @@ export default function Reports() {
     }
   }, [pdfPreviewUrl])
 
-  const filteredLogs = useMemo(() => {
-    if (range === 'all') return logs
-
-    const now = Date.now()
-    const cutoffMs =
-      range === '1h'
-        ? 60 * 60 * 1000
-        : range === '24h'
-          ? 24 * 60 * 60 * 1000
-          : 7 * 24 * 60 * 60 * 1000
-
-    return logs.filter((entry) => {
-      const timestamp = Date.parse(entry.timestamp)
-      if (Number.isNaN(timestamp)) return false
-      return now - timestamp <= cutoffMs
-    })
-  }, [logs, range])
+  const filteredLogs = logs
 
   const blockedCount = useMemo(() => filteredLogs.filter((entry) => entry.status === 'BLOCKED').length, [filteredLogs])
   const resolvedCount = useMemo(() => filteredLogs.filter((entry) => entry.status === 'RESOLVED').length, [filteredLogs])
@@ -313,7 +308,11 @@ export default function Reports() {
           <select
             className="input w-full"
             value={range}
-            onChange={(event) => setRange(event.target.value as ReportRange)}
+            onChange={(event) => {
+              const nextRange = event.target.value as ReportRange
+              setRange(nextRange)
+              load(nextRange)
+            }}
             aria-label={labels.reportTimeRange}
           >
             {rangeOptions.map((option) => (
@@ -329,19 +328,19 @@ export default function Reports() {
             <option value="en">{labels.pdfEnglish}</option>
             <option value="th">{labels.pdfThai}</option>
           </select>
-          <button className="btn-secondary w-full justify-center" onClick={() => load(fetchLimit)} disabled={loading || loadingMore}>
+          <button className="btn-secondary w-full justify-center" onClick={() => load()} disabled={loading}>
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> {labels.refresh}
           </button>
-          <button className="btn-secondary w-full justify-center" onClick={exportJson} disabled={!reportPayload}>
+          <button className="btn-secondary w-full justify-center" onClick={exportJson} disabled={!reportPayload || loading}>
             <FileJson2 size={14} /> {labels.exportJson}
           </button>
-          <button className="btn-secondary w-full justify-center" onClick={previewPdf} disabled={!dashboard}>
+          <button className="btn-secondary w-full justify-center" onClick={previewPdf} disabled={!dashboard || loading}>
             <Eye size={14} /> {labels.previewPdf}
           </button>
-          <button className="btn-secondary w-full justify-center" onClick={exportPdf} disabled={!dashboard}>
+          <button className="btn-secondary w-full justify-center" onClick={exportPdf} disabled={!dashboard || loading}>
             <FileText size={14} /> {labels.exportPdf}
           </button>
-          <button className="btn-primary w-full justify-center sm:col-span-2 lg:col-span-3 xl:col-span-6" onClick={exportCsv} disabled={filteredLogs.length === 0}>
+          <button className="btn-primary w-full justify-center sm:col-span-2 lg:col-span-3 xl:col-span-6" onClick={exportCsv} disabled={filteredLogs.length === 0 || loading}>
             <FileSpreadsheet size={14} /> {labels.exportCsv}
           </button>
         </div>
@@ -358,13 +357,7 @@ export default function Reports() {
         <p className="text-sm text-gray-500 dark:text-gray-300">
           {labels.loadedLogs}: {logs.length.toLocaleString(locale)}
         </p>
-        <button
-          className="btn-secondary w-full sm:w-auto justify-center"
-          onClick={loadMoreLogs}
-          disabled={loading || loadingMore || !hasMoreLogs}
-        >
-          {loadingMore ? labels.loadingMore : hasMoreLogs ? labels.loadMoreLogs : labels.allLogsLoaded}
-        </button>
+        {loading && <RefreshCw size={14} className="animate-spin" aria-label={labels.preparingReport} />}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -896,7 +889,7 @@ function getRangeOptions(language: PdfLanguage): Array<{ value: ReportRange; lab
       { value: '1h', label: 'ย้อนหลัง 1 ชม.' },
       { value: '24h', label: 'ย้อนหลัง 24 ชม.' },
       { value: '7d', label: 'ย้อนหลัง 7 วัน' },
-      { value: 'all', label: 'ทั้งหมดที่โหลด' },
+      { value: 'all', label: 'ข้อมูลที่เก็บไว้ทั้งหมด' },
     ]
   }
 
@@ -904,7 +897,7 @@ function getRangeOptions(language: PdfLanguage): Array<{ value: ReportRange; lab
     { value: '1h', label: 'Last 1h' },
     { value: '24h', label: 'Last 24h' },
     { value: '7d', label: 'Last 7d' },
-    { value: 'all', label: 'All loaded' },
+    { value: 'all', label: 'All retained logs' },
   ]
 }
 
@@ -915,15 +908,12 @@ function getUiLabels(language: PdfLanguage) {
       preparingReport: 'กำลังเตรียมรายงาน...',
       noReportData: 'ยังไม่มีข้อมูลรายงาน',
       reportsTitle: 'รายงาน',
-      reportsSubtitle: 'ส่งออกภาพรวมจากสถิติแดชบอร์ดและบันทึกคำขอล่าสุดได้ทันที',
+      reportsSubtitle: 'ส่งออกสถิติและบันทึกคำขอทั้งหมดตามช่วงเวลาที่เลือกได้ทันที',
       reportTimeRange: 'ช่วงเวลารายงาน',
       pdfLanguage: 'ภาษา PDF',
       pdfEnglish: 'PDF: English',
       pdfThai: 'PDF: ไทย',
       refresh: 'รีเฟรช',
-      loadingMore: 'กำลังโหลดเพิ่ม...',
-      loadMoreLogs: 'โหลด log เพิ่ม',
-      allLogsLoaded: 'โหลดครบเท่าที่มีแล้ว',
       loadedLogs: 'จำนวน log ที่โหลด',
       exportJson: 'ส่งออก JSON',
       previewPdf: 'พรีวิว PDF',
@@ -971,15 +961,12 @@ function getUiLabels(language: PdfLanguage) {
     preparingReport: 'Preparing report...',
     noReportData: 'No report data available',
     reportsTitle: 'Reports',
-    reportsSubtitle: 'Export quick snapshots from dashboard metrics and recent query logs.',
+    reportsSubtitle: 'Export dashboard metrics and all query logs for the selected time range.',
     reportTimeRange: 'Report time range',
     pdfLanguage: 'PDF language',
     pdfEnglish: 'PDF: English',
     pdfThai: 'PDF: ไทย',
     refresh: 'Refresh',
-    loadingMore: 'Loading more...',
-    loadMoreLogs: 'Load more logs',
-    allLogsLoaded: 'All available logs loaded',
     loadedLogs: 'Loaded logs',
     exportJson: 'Export JSON',
     previewPdf: 'Preview PDF',

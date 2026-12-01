@@ -33,6 +33,22 @@ async function main() {
       index % 2 === 0 ? 'block' : 'allow'
     )
   }
+  const last24Hours = await queryPersistedLogs({
+    limit: 2000,
+    startTime: new Date(now - 24 * 60 * 60 * 1000).toISOString(),
+    endTime: new Date(now).toISOString(),
+  })
+  assert.strictEqual(last24Hours.length, 1002)
+  assert(!last24Hours.some((entry) => entry.domain === 'previous-day.example'))
+
+  const secondPage = await queryPersistedLogs({
+    limit: 200,
+    offset: 1000,
+    startTime: new Date(now - 24 * 60 * 60 * 1000).toISOString(),
+    endTime: new Date(now).toISOString(),
+  })
+  assert.strictEqual(secondPage.length, 2)
+
   const dashboard = await queryDashboardLogSummary(new Date(now))
   assert.strictEqual(dashboard.stats.totalQueries, 1002)
   assert.strictEqual(dashboard.stats.blocked, 501)

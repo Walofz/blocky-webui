@@ -41,6 +41,8 @@ export function clearLogs(): number {
 export function getRecentLogs(opts: {
   limit?: number
   offset?: number
+  startTime?: string
+  endTime?: string
   domain?: string
   clientIP?: string
   status?: string
@@ -49,6 +51,14 @@ export function getRecentLogs(opts: {
 }): LogEntry[] {
   let results = [...logBuffer]
 
+  if (opts.startTime) {
+    const startTime = Date.parse(opts.startTime)
+    results = results.filter((log) => Date.parse(log.timestamp) >= startTime)
+  }
+  if (opts.endTime) {
+    const endTime = Date.parse(opts.endTime)
+    results = results.filter((log) => Date.parse(log.timestamp) <= endTime)
+  }
   if (opts.domain) {
     const q = opts.domain.toLowerCase()
     results = results.filter((l) => l.domain.toLowerCase().includes(q))
