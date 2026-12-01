@@ -17,11 +17,6 @@ function readToken(req: Request): string | null {
     return apiToken.trim()
   }
 
-  const queryToken = req.query.token
-  if (typeof queryToken === 'string' && queryToken.trim()) {
-    return queryToken.trim()
-  }
-
   return null
 }
 

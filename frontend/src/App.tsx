@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import AuthGate from './components/AuthGate'
 import Layout from './components/Layout'
 import { ThemeProvider } from './theme/ThemeContext'
 
@@ -22,21 +23,23 @@ function RouteFallback() {
 export default function App() {
   return (
     <ThemeProvider>
-      <BrowserRouter>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route index element={<Dashboard />} />
-              <Route path="ads-profiles" element={<AdsProfiles />} />
-              <Route path="groups" element={<Groups />} />
-              <Route path="dns" element={<CustomDNS />} />
-              <Route path="list-files" element={<ListFiles />} />
-              <Route path="logs" element={<Logs />} />
-              <Route path="reports" element={<Reports />} />
-            </Route>
-          </Routes>
-        </Suspense>
-      </BrowserRouter>
+      <AuthGate>
+        <BrowserRouter>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route element={<Layout />}>
+                <Route index element={<Dashboard />} />
+                <Route path="ads-profiles" element={<AdsProfiles />} />
+                <Route path="groups" element={<Groups />} />
+                <Route path="dns" element={<CustomDNS />} />
+                <Route path="list-files" element={<ListFiles />} />
+                <Route path="logs" element={<Logs />} />
+                <Route path="reports" element={<Reports />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      </AuthGate>
     </ThemeProvider>
   )
 }

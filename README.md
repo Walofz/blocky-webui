@@ -77,7 +77,7 @@ Open **http://localhost** in your browser.
 | `BLOCKY_URL` | `http://host.docker.internal:4000` | Blocky HTTP API — no change needed for this compose setup |
 | `WEBUI_PORT` | `80` | Host port to expose the frontend on |
 | `CORS_ORIGIN` | `http://localhost` | CORS origin for the backend |
-| `WEBUI_AUTH_TOKEN` | *(unset)* | Optional shared API token. When set, backend requires auth and frontend sends the token automatically |
+| `WEBUI_AUTH_TOKEN` | *(unset)* | Optional shared API token. When set, the frontend prompts for it and keeps it for the current browser tab |
 
 ### Services
 
@@ -108,8 +108,8 @@ UI save
 
 ## Prerequisites
 
-- **Node.js 18+** (or later)
-- npm 9+ (comes with Node 18)
+- **Node.js 20.19+** (or Node.js 22.12+)
+- npm 10+ (included with supported Node.js releases)
 
 ---
 
@@ -208,11 +208,10 @@ CONFIG_DIR=/etc/blocky npm run dev
 
 Set `WEBUI_AUTH_TOKEN` in the project `.env` file when using Docker Compose. Compose passes it to:
 - backend as `AUTH_TOKEN`
-- frontend build as `VITE_AUTH_TOKEN`
 
 When enabled:
-- API requests must include `Authorization: Bearer <token>` (frontend does this automatically)
-- SSE requests to `/events/logs` use `?token=<token>` (frontend does this automatically)
+- The frontend prompts for the token and stores it in `sessionStorage` for the current tab.
+- API and SSE requests send `Authorization: Bearer <token>`; the token is not embedded in the frontend build or placed in URLs.
 
 ---
 
@@ -231,6 +230,7 @@ When enabled:
    - Blocky is configured with `queryLog: { type: csv, target: /app/config/logs, flushInterval: 5s }` (see `config/config.yaml`) — it writes one tab-separated file per day (`YYYY-MM-DD_ALL.log`) into the shared `./config/logs` directory, flushing every 5 seconds
    - The backend creates the `logs` directory world-writable, because Blocky's Docker image runs as a non-root user (uid 100) and must be able to create files in it
    - The backend polls the newest file every second, parses appended lines and pushes them to the SSE stream (`backend/src/services/logIngest.ts`)
+   - SQLite history is retained for 7 days; the Logs page shows up to 200 live events and pages history in batches of 200
    - Override the watched directory with the `LOG_DIR` environment variable if your Blocky writes logs elsewhere
    - Without `BLOCKY_URL`, demo mode keeps generating fake entries
 
@@ -319,7 +319,7 @@ blocky-webui/
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/logs` | Recent logs (query params: domain, clientIP, group, action, limit) |
-| GET | `/events/logs` | SSE stream (same query params for server-side filtering, plus `token` when auth is enabled) |
+| GET | `/events/logs` | SSE stream (same query params for server-side filtering; sends bearer auth header when enabled) |
 
 ### Dashboard
 | Method | Path | Description |
