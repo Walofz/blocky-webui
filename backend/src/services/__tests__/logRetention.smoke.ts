@@ -1,18 +1,18 @@
 import assert from 'assert'
 import { appendLog } from '../logService'
-import { initLogStore, pruneExpiredLogs, queryPersistedLogs } from '../logStore'
+import { initLogStore, pruneExpiredLogs, queryDashboardLogSummary, queryPersistedLogs } from '../logStore'
 
 async function main() {
   process.env.LOG_DB_PATH = ':memory:'
   await initLogStore()
 
   const now = Date.now()
-  const log = (domain: string, timestamp: string) => appendLog({
+  const log = (domain: string, timestamp: string, action: 'allow' | 'block' = 'allow') => appendLog({
     timestamp,
     clientIP: '192.168.1.10',
     domain,
-    status: 'RESOLVED',
-    action: 'allow',
+    status: action === 'block' ? 'BLOCKED' : 'RESOLVED',
+    action,
   })
 
   log('expired.example', new Date(now - 8 * 24 * 60 * 60 * 1000).toISOString())
@@ -24,6 +24,25 @@ async function main() {
 
   assert.strictEqual(removed, 1)
   assert.deepStrictEqual(remaining.map((entry) => entry.domain), ['recent.example'])
+
+  log('previous-day.example', new Date(now - 25 * 60 * 60 * 1000).toISOString(), 'block')
+  for (let index = 0; index < 1001; index++) {
+    log(
+      'load.example',
+      new Date(now - index).toISOString(),
+      index % 2 === 0 ? 'block' : 'allow'
+    )
+  }
+  const dashboard = await queryDashboardLogSummary(new Date(now))
+  assert.strictEqual(dashboard.stats.totalQueries, 1002)
+  assert.strictEqual(dashboard.stats.blocked, 501)
+  assert.strictEqual(dashboard.stats.allowed, 501)
+  assert.deepStrictEqual(dashboard.topBlockedDomains, [{ domain: 'load.example', count: 501 }])
+  assert.strictEqual(
+    dashboard.timelines['1h'].reduce((sum, bucket) => sum + bucket.blocked + bucket.allowed, 0),
+    1002
+  )
+
   console.log('logRetention smoke test: ALL PASSED')
   process.exit(0)
 }

@@ -17,10 +17,44 @@ type LogRow = {
   response_time: number | null
 }
 
+type DashboardAggregateRow = {
+  total: number
+  blocked: number
+  allowed: number
+}
+
+type DashboardCountRow = {
+  name: string
+  count: number
+}
+
+type DashboardTimelineRow = {
+  bucket: number
+  blocked: number
+  allowed: number
+}
+
+export interface DashboardLogSummary {
+  stats: {
+    totalQueries: number
+    blocked: number
+    allowed: number
+    blockRate: number
+  }
+  topBlockedDomains: Array<{ domain: string; count: number }>
+  topClients: Array<{ ip: string; count: number }>
+  timelines: {
+    '1h': Array<{ time: string; blocked: number; allowed: number }>
+    '24h': Array<{ time: string; blocked: number; allowed: number }>
+    '7d': Array<{ time: string; blocked: number; allowed: number }>
+  }
+}
+
 const LOG_RETENTION_DAYS = 7
 const LOG_RETENTION_CHECK_INTERVAL_MS = 60 * 60 * 1000
 
 let dbPromise: Promise<Database> | null = null
+let pendingWrites: Promise<void> = Promise.resolve()
 
 function getDbPath(): string {
   const configDir = process.env.CONFIG_DIR ?? path.join(process.cwd(), '..', 'config')
@@ -76,17 +110,132 @@ export async function initLogStore(): Promise<void> {
 export async function pruneExpiredLogs(): Promise<number> {
   if (!dbPromise) return 0
 
+  await pendingWrites
   const db = await dbPromise
   const cutoff = new Date(Date.now() - LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString()
   const result = await db.run('DELETE FROM logs WHERE timestamp < ?', cutoff)
   return result.changes ?? 0
 }
 
+export async function queryDashboardLogSummary(now = new Date()): Promise<DashboardLogSummary> {
+  const nowMs = now.getTime()
+  const nowIso = now.toISOString()
+  const dayMs = 24 * 60 * 60 * 1000
+  const start24h = new Date(nowMs - dayMs).toISOString()
+
+  if (!dbPromise) {
+    return {
+      stats: { totalQueries: 0, blocked: 0, allowed: 0, blockRate: 0 },
+      topBlockedDomains: [],
+      topClients: [],
+      timelines: {
+        '1h': buildEmptyTimeline(nowMs, 60 * 60 * 1000, 12),
+        '24h': buildEmptyTimeline(nowMs, dayMs, 24),
+        '7d': buildEmptyTimeline(nowMs, 7 * dayMs, 28),
+      },
+    }
+  }
+
+  await pendingWrites
+  const db = await dbPromise
+  const [statsRow, blockedRows, clientRows, timeline1h, timeline24h, timeline7d] = await Promise.all([
+    db.get<DashboardAggregateRow>(
+      `SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(CASE WHEN action = 'block' THEN 1 ELSE 0 END), 0) AS blocked,
+        COALESCE(SUM(CASE WHEN action = 'allow' THEN 1 ELSE 0 END), 0) AS allowed
+       FROM logs WHERE timestamp >= ? AND timestamp <= ?`,
+      start24h,
+      nowIso
+    ),
+    db.all<DashboardCountRow[]>(
+      `SELECT domain AS name, COUNT(*) AS count
+       FROM logs WHERE timestamp >= ? AND timestamp <= ? AND action = 'block'
+       GROUP BY domain ORDER BY count DESC LIMIT 10`,
+      start24h,
+      nowIso
+    ),
+    db.all<DashboardCountRow[]>(
+      `SELECT client_ip AS name, COUNT(*) AS count
+       FROM logs WHERE timestamp >= ? AND timestamp <= ?
+       GROUP BY client_ip ORDER BY count DESC LIMIT 10`,
+      start24h,
+      nowIso
+    ),
+    queryPersistedTimeline(db, nowMs, 60 * 60 * 1000, 12),
+    queryPersistedTimeline(db, nowMs, dayMs, 24),
+    queryPersistedTimeline(db, nowMs, 7 * dayMs, 28),
+  ])
+
+  const totalQueries = Number(statsRow?.total ?? 0)
+  const blocked = Number(statsRow?.blocked ?? 0)
+  const allowed = Number(statsRow?.allowed ?? 0)
+
+  return {
+    stats: {
+      totalQueries,
+      blocked,
+      allowed,
+      blockRate: totalQueries > 0 ? Math.round((blocked / totalQueries) * 100) : 0,
+    },
+    topBlockedDomains: blockedRows.map((row) => ({ domain: row.name, count: Number(row.count) })),
+    topClients: clientRows.map((row) => ({ ip: row.name, count: Number(row.count) })),
+    timelines: { '1h': timeline1h, '24h': timeline24h, '7d': timeline7d },
+  }
+}
+
+async function queryPersistedTimeline(
+  db: Database,
+  nowMs: number,
+  windowMs: number,
+  bucketCount: number
+): Promise<Array<{ time: string; blocked: number; allowed: number }>> {
+  const windowSeconds = Math.floor(windowMs / 1000)
+  const bucketSeconds = Math.floor(windowSeconds / bucketCount)
+  const endSeconds = Math.floor(nowMs / 1000)
+  const startSeconds = endSeconds - windowSeconds
+  const rows = await db.all<DashboardTimelineRow[]>(
+    `SELECT
+       MIN(?, CAST((CAST(strftime('%s', timestamp) AS INTEGER) - ?) / ? AS INTEGER)) AS bucket,
+       SUM(CASE WHEN action = 'block' THEN 1 ELSE 0 END) AS blocked,
+       SUM(CASE WHEN action = 'allow' THEN 1 ELSE 0 END) AS allowed
+     FROM logs
+     WHERE timestamp >= ? AND timestamp < ?
+     GROUP BY bucket`,
+    bucketCount - 1,
+    startSeconds,
+    bucketSeconds,
+    new Date(startSeconds * 1000).toISOString(),
+    new Date((endSeconds + 1) * 1000).toISOString()
+  )
+
+  const byBucket = new Map(rows.map((row) => [Number(row.bucket), row]))
+  return Array.from({ length: bucketCount }, (_, bucket) => {
+    const row = byBucket.get(bucket)
+    return {
+      time: new Date((startSeconds + bucket * bucketSeconds) * 1000).toISOString(),
+      blocked: Number(row?.blocked ?? 0),
+      allowed: Number(row?.allowed ?? 0),
+    }
+  })
+}
+
+function buildEmptyTimeline(nowMs: number, windowMs: number, bucketCount: number): DashboardLogSummary['timelines']['1h'] {
+  const bucketMs = windowMs / bucketCount
+  return Array.from({ length: bucketCount }, (_, bucket) => ({
+    time: new Date(nowMs - windowMs + bucket * bucketMs).toISOString(),
+    blocked: 0,
+    allowed: 0,
+  }))
+}
+
 export function persistLog(entry: LogEntry): void {
   if (!dbPromise) return
 
-  void dbPromise
-    .then((db) => db.run(
+  pendingWrites = pendingWrites
+    .then(async () => {
+      const db = await dbPromise!
+      await db.run(
       `
         INSERT INTO logs (
           log_id, timestamp, client_ip, domain,
@@ -103,7 +252,8 @@ export function persistLog(entry: LogEntry): void {
       entry.recordType ?? null,
       entry.action,
       entry.responseTime ?? null
-    ))
+      )
+    })
     .catch((err) => {
       console.error('[logs] Failed to persist log entry:', err instanceof Error ? err.message : String(err))
     })
@@ -120,6 +270,7 @@ export async function queryPersistedLogs(opts: {
 }): Promise<LogEntry[]> {
   if (!dbPromise) return []
 
+  await pendingWrites
   const db = await dbPromise
   const where: string[] = []
   const params: unknown[] = []
@@ -173,6 +324,7 @@ export async function queryPersistedLogs(opts: {
 
 export async function clearPersistedLogs(): Promise<number> {
   if (!dbPromise) return 0
+  await pendingWrites
   const db = await dbPromise
   const result = await db.run('DELETE FROM logs')
   return result.changes ?? 0
