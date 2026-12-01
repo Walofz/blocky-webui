@@ -15,8 +15,8 @@ export interface LogEntry {
   responseTime?: number
 }
 
-// In-memory ring buffer for recent logs (last 1000 entries)
-const MAX_LOG_ENTRIES = 999999
+// Keep a small recent buffer; historical logs are stored in SQLite.
+const MAX_LOG_ENTRIES = 1000
 const logBuffer: LogEntry[] = []
 const logEmitter = new EventEmitter()
 logEmitter.setMaxListeners(50)
@@ -40,6 +40,7 @@ export function clearLogs(): number {
 
 export function getRecentLogs(opts: {
   limit?: number
+  offset?: number
   domain?: string
   clientIP?: string
   status?: string
@@ -66,8 +67,10 @@ export function getRecentLogs(opts: {
     results = results.filter((l) => l.action === opts.action)
   }
 
-  const limit = opts.limit ?? 200
-  return results.slice(-limit).reverse()
+  const limit = Math.max(1, opts.limit ?? 200)
+  const offset = Math.max(0, Math.trunc(opts.offset ?? 0))
+  const end = Math.max(0, results.length - offset)
+  return results.slice(Math.max(0, end - limit), end).reverse()
 }
 
 export function streamLogsSSE(res: Response, filters: {

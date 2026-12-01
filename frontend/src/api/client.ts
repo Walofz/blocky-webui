@@ -1,13 +1,39 @@
 import axios from 'axios'
 
-const AUTH_TOKEN = import.meta.env.VITE_AUTH_TOKEN?.toString().trim()
+const AUTH_TOKEN_STORAGE_KEY = 'blocky-auth-token'
+export const AUTH_REQUIRED_EVENT = 'blocky-auth-required'
+
+export function getAuthToken(): string {
+  if (typeof window === 'undefined') return ''
+  return window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)?.trim() ?? ''
+}
+
+export function setAuthToken(token: string): void {
+  if (typeof window === 'undefined') return
+  window.sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token.trim())
+}
+
+export function clearAuthToken(): void {
+  if (typeof window === 'undefined') return
+  window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
+}
 
 const api = axios.create({
   baseURL: '/api',
-  headers: {
-    'Content-Type': 'application/json',
-    ...(AUTH_TOKEN ? { Authorization: `Bearer ${AUTH_TOKEN}` } : {}),
-  },
+  headers: { 'Content-Type': 'application/json' },
+})
+
+api.interceptors.request.use((config) => {
+  const token = getAuthToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
+api.interceptors.response.use(undefined, (error) => {
+  if (axios.isAxiosError(error) && error.response?.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+  }
+  return Promise.reject(error)
 })
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -152,7 +178,7 @@ export const dnsApi = {
 // ─── Logs ─────────────────────────────────────────────────────────────────────
 
 export const logsApi = {
-  list: (params?: { domain?: string; clientIP?: string; status?: string; recordType?: string; action?: string; limit?: number }) =>
+  list: (params?: { domain?: string; clientIP?: string; status?: string; recordType?: string; action?: string; limit?: number; offset?: number }) =>
     api.get<LogEntry[]>('/logs', { params }).then((r) => r.data),
   clear: (clearFiles = false) =>
     api.delete<{ cleared: boolean; removedBuffer: number; removedFiles: number }>('/logs', {

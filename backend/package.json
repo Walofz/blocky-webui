@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "generate": "ts-node --transpile-only src/generate-blocky-config.ts",
     "test:ingest": "ts-node --transpile-only src/services/__tests__/logIngest.smoke.ts",
-    "test:smoke": "ts-node --transpile-only src/__tests__/generate-blocky-config.smoke.ts && ts-node --transpile-only src/services/__tests__/generateService.smoke.ts && ts-node --transpile-only src/services/__tests__/listFileService.smoke.ts && ts-node --transpile-only src/services/__tests__/logIngest.smoke.ts"
+    "test:smoke": "ts-node --transpile-only src/__tests__/generate-blocky-config.smoke.ts && ts-node --transpile-only src/services/__tests__/generateService.smoke.ts && ts-node --transpile-only src/services/__tests__/listFileService.smoke.ts && ts-node --transpile-only src/services/__tests__/logIngest.smoke.ts && ts-node --transpile-only src/services/__tests__/logRetention.smoke.ts"
   },
   "dependencies": {
     "axios": "^1.6.2",

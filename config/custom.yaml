@@ -8,21 +8,17 @@ adsProfiles:
   - name: "ads-basic"
     type: "block"
     blocklists:
-      - "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
-      - "https://adaway.org/hosts.txt"
-      - "/etc/blocky/lists/local-deny.txt"
-      - "/^banners?[_.-]/"
-      - |
-        # inline definition
-        someadsdomain.com
-        anotheradsdomain.com
+      - "https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-normal.txt"
 
   - name: "ads-strict"
     type: "block"
     blocklists:
-      - "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
-      - "https://adaway.org/hosts.txt"
-      - "https://raw.githubusercontent.com/nicehash/NiceHashQuickMiner/master/build/whitelist/whitelist.txt"
+      - "https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-full.txt"
+
+  - name: "ads-lite"
+    type: "block"
+    blocklists:
+      - "https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-lite.txt"
 
   - name: "allow-common"
     type: "allow"

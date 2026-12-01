@@ -17,6 +17,9 @@ type LogRow = {
   response_time: number | null
 }
 
+const LOG_RETENTION_DAYS = 7
+const LOG_RETENTION_CHECK_INTERVAL_MS = 60 * 60 * 1000
+
 let dbPromise: Promise<Database> | null = null
 
 function getDbPath(): string {
@@ -59,7 +62,24 @@ export async function initLogStore(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_logs_action ON logs(action);
   `)
 
+  await pruneExpiredLogs()
+  const retentionTimer = setInterval(() => {
+    void pruneExpiredLogs().catch((err) => {
+      console.error('[logs] Failed to prune expired logs:', err instanceof Error ? err.message : String(err))
+    })
+  }, LOG_RETENTION_CHECK_INTERVAL_MS)
+  retentionTimer.unref()
+
   console.log(`[logs] SQLite enabled at: ${dbPath}`)
+}
+
+export async function pruneExpiredLogs(): Promise<number> {
+  if (!dbPromise) return 0
+
+  const db = await dbPromise
+  const cutoff = new Date(Date.now() - LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString()
+  const result = await db.run('DELETE FROM logs WHERE timestamp < ?', cutoff)
+  return result.changes ?? 0
 }
 
 export function persistLog(entry: LogEntry): void {
@@ -91,6 +111,7 @@ export function persistLog(entry: LogEntry): void {
 
 export async function queryPersistedLogs(opts: {
   limit?: number
+  offset?: number
   domain?: string
   clientIP?: string
   status?: string
@@ -125,15 +146,17 @@ export async function queryPersistedLogs(opts: {
   }
 
   const limit = Math.max(1, Math.min(opts.limit ?? 200, 5000))
+  const offset = Math.max(0, Math.trunc(opts.offset ?? 0))
   const sql = `
     SELECT log_id, timestamp, client_ip, domain, upstream, resolved_ip, status, record_type, action, response_time
     FROM logs
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY id DESC
     LIMIT ?
+    OFFSET ?
   `
 
-  const rows = await db.all<LogRow[]>(sql, ...params, limit)
+  const rows = await db.all<LogRow[]>(sql, ...params, limit, offset)
   return rows.map((row) => ({
     id: row.log_id,
     timestamp: row.timestamp,

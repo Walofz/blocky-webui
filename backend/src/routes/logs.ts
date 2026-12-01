@@ -12,19 +12,22 @@ const LOG_DIR = process.env.LOG_DIR ?? path.join(process.env.CONFIG_DIR ?? path.
 
 // GET /api/logs — recent logs (with optional filters)
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
-  const { domain, clientIP, status, recordType, action, limit } = req.query as Record<string, string>
+  const { domain, clientIP, status, recordType, action, limit, offset } = req.query as Record<string, string>
   try {
     const parsedAction: 'allow' | 'block' | undefined = action === 'allow' || action === 'block'
       ? action
       : undefined
 
+    const parsedLimit = limit ? Number.parseInt(limit, 10) : 200
+    const parsedOffset = offset ? Number.parseInt(offset, 10) : 0
     const filters = {
       domain,
       clientIP,
       status,
       recordType,
       action: parsedAction,
-      limit: limit ? parseInt(limit, 10) : undefined,
+      limit: Number.isFinite(parsedLimit) ? parsedLimit : 200,
+      offset: Number.isFinite(parsedOffset) ? Math.max(0, parsedOffset) : 0,
     }
 
     const persisted = await queryPersistedLogs(filters)

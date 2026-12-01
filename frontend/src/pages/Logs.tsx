@@ -15,6 +15,8 @@ export default function Logs() {
   const [filters, setFilters] = useState<Filters>({ domain: '', clientIP: '', status: '', recordType: '' })
   const [liveMode, setLiveMode] = useState(true)
   const [staticLogs, setStaticLogs] = useState<LogEntry[]>([])
+  const [staticHasNext, setStaticHasNext] = useState(false)
+  const [historyPage, setHistoryPage] = useState(0)
   const [loadingStatic, setLoadingStatic] = useState(false)
   const [upstreams, setUpstreams] = useState<string[]>([])
   const [customUpstream, setCustomUpstream] = useState('')
@@ -27,24 +29,27 @@ export default function Logs() {
     liveMode ? filters : { domain: '', clientIP: '', status: '', recordType: '' }
   )
 
-  const loadStatic = async () => {
+  const loadStatic = async (page = historyPage) => {
     try {
       setLoadingStatic(true)
-      setStaticLogs(await logsApi.list({
+      const results = await logsApi.list({
         domain: filters.domain || undefined,
         clientIP: filters.clientIP || undefined,
         status: filters.status || undefined,
         recordType: filters.recordType || undefined,
-        limit: 200,
-      }))
+        limit: 201,
+        offset: page * 200,
+      })
+      setStaticLogs(results.slice(0, 200))
+      setStaticHasNext(results.length > 200)
     } finally {
       setLoadingStatic(false)
     }
   }
 
   useEffect(() => {
-    if (!liveMode) loadStatic()
-  }, [liveMode, filters])
+    if (!liveMode) loadStatic(historyPage)
+  }, [liveMode, filters, historyPage])
 
   useEffect(() => {
     logsApi.getUpstreams().then(setUpstreams).catch(() => undefined)
@@ -52,8 +57,10 @@ export default function Logs() {
 
   const displayLogs = liveMode ? streamLogs : staticLogs
 
-  const setFilter = (key: keyof Filters, val: string) =>
+  const setFilter = (key: keyof Filters, val: string) => {
+    setHistoryPage(0)
     setFilters((f) => ({ ...f, [key]: val }))
+  }
 
   const togglePreset = (ip: string) => {
     setUpstreams((prev) => {
@@ -91,7 +98,10 @@ export default function Logs() {
       setClearingLogs(true)
       await logsApi.clear(clearFiles)
       clear()
-      if (!liveMode) await loadStatic()
+      if (!liveMode) {
+        setHistoryPage(0)
+        await loadStatic(0)
+      }
       alert(clearFiles ? 'Cleared memory + log files' : 'Cleared memory logs')
     } catch {
       alert('Clear logs failed')
@@ -280,6 +290,30 @@ export default function Logs() {
           </table>
         )}
       </div>
+
+      {!liveMode && (
+        <div className="flex items-center justify-between mt-2">
+          <p className="text-xs text-gray-400">
+            Showing {staticLogs.length} events · Page {historyPage + 1}
+          </p>
+          <div className="flex gap-2">
+            <button
+              className="btn-secondary"
+              onClick={() => setHistoryPage((page) => Math.max(0, page - 1))}
+              disabled={historyPage === 0 || loadingStatic}
+            >
+              Previous
+            </button>
+            <button
+              className="btn-secondary"
+              onClick={() => setHistoryPage((page) => page + 1)}
+              disabled={!staticHasNext || loadingStatic}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {liveMode && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mt-2 gap-2">
