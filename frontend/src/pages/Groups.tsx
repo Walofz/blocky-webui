@@ -252,7 +252,9 @@ export default function Groups() {
                 {g.clients.length > 0 ? (
                   <div className="flex flex-wrap gap-1 mt-2">
                     {g.clients.map((c) => (
-                      <span key={c} className="badge-gray text-xs">{clientNames[c] && <strong className="mr-1">{clientNames[c]}</strong>}<span className="font-mono">{c}</span></span>
+                      <span key={c} className="badge-gray text-xs" title={clientNames[c] ? c : undefined}>
+                        {clientNames[c] ? `${clientNames[c]} (${c})` : <span className="font-mono">{c}</span>}
+                      </span>
                     ))}
                   </div>
                 ) : (

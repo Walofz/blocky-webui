@@ -17,7 +17,7 @@ interface ReportPayload {
   configSummary: DashboardData['configSummary']
   topBlockedDomains: Array<{ domain: string; count: number }>
   topAllowedDomains: Array<{ domain: string; count: number }>
-  topClients: Array<{ ip: string; count: number }>
+  topClients: Array<{ ip: string; name?: string; count: number }>
   recentLogs: LogEntry[]
 }
 
@@ -139,16 +139,18 @@ export default function Reports() {
 
   const topClientsInRange = useMemo(() => {
     const counts = new Map<string, number>()
+    const names = new Map<string, string>()
     for (const entry of filteredLogs) {
       const key = entry.clientIP?.trim()
       if (!key) continue
       counts.set(key, (counts.get(key) ?? 0) + 1)
+      if (entry.clientName) names.set(key, entry.clientName)
     }
 
     return [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10)
-      .map(([ip, count]) => ({ ip, count }))
+      .map(([ip, count]) => ({ ip, name: names.get(ip), count }))
   }, [filteredLogs])
 
   const latencySummary = useMemo(() => {
@@ -467,7 +469,9 @@ export default function Reports() {
             <ul className="space-y-1">
               {topClientsInRange.map((item) => (
                 <li key={item.ip} className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-1">
-                  <span className="font-mono text-xs text-gray-700 dark:text-gray-200">{item.ip}</span>
+                  <span className="text-xs text-gray-700 dark:text-gray-200">
+                    {item.name ? `${item.name} (${item.ip})` : <span className="font-mono">{item.ip}</span>}
+                  </span>
                   <span className="text-sm font-semibold text-blue-600">{item.count.toLocaleString(locale)}</span>
                 </li>
               ))}
@@ -538,7 +542,7 @@ function buildReportPdf(input: {
   logCountByRecordType: Array<{ type: string; count: number }>
   topBlockedDomainsInRange: Array<{ domain: string; count: number }>
   topAllowedDomainsInRange: Array<{ domain: string; count: number }>
-  topClientsInRange: Array<{ ip: string; count: number }>
+  topClientsInRange: Array<{ ip: string; name?: string; count: number }>
   language: PdfLanguage
 }) {
   const {
@@ -711,7 +715,7 @@ function buildReportPdf(input: {
     rows: (topClientsInRange.length === 0
       ? [{ left: labels.noData, right: '-' }]
       : topClientsInRange.slice(0, 10).map((item, index) => ({
-          left: `${index + 1}. ${item.ip}`,
+          left: `${index + 1}. ${item.name ? `${item.name} (${item.ip})` : item.ip}`,
           right: item.count.toLocaleString(locale),
         }))),
   })

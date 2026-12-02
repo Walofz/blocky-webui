@@ -339,9 +339,8 @@ export default function Logs() {
                   <td className="px-3 py-1.5 text-gray-400 whitespace-nowrap">
                     {new Date(log.timestamp).toLocaleTimeString()}
                   </td>
-                  <td className="px-3 py-1.5">
-                    {log.clientName && <span className="mr-1 font-sans font-medium">{log.clientName}</span>}
-                    <span className="font-mono">{log.clientIP}</span>
+                  <td className="px-3 py-1.5" title={log.clientName ? log.clientIP : undefined}>
+                    {log.clientName ?? <span className="font-mono">{log.clientIP}</span>}
                   </td>
                   <td className="px-3 py-1.5 font-mono">{log.domain}</td>
                   <td className="px-3 py-1.5 font-mono text-gray-500">{log.upstream ?? '—'}</td>

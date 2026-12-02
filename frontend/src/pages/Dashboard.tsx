@@ -207,9 +207,8 @@ export default function Dashboard() {
               <tbody>
                 {d.topClients.map(({ ip, name, count }) => (
                   <tr key={ip} className="border-b border-gray-100 dark:border-gray-700 last:border-0">
-                    <td className="py-1.5 text-xs text-gray-700 dark:text-gray-200">
-                      {name && <span className="font-medium">{name} </span>}
-                      <span className="font-mono text-gray-500">{ip}</span>
+                    <td className="py-1.5 text-xs text-gray-700 dark:text-gray-200" title={name ? ip : undefined}>
+                      {name ? `${name} (${ip})` : <span className="font-mono text-gray-500">{ip}</span>}
                     </td>
                     <td className="py-1.5 text-right font-semibold text-blue-600">{formatCount(count)}</td>
                   </tr>
