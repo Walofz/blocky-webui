@@ -9,9 +9,11 @@ import logsRouter from './routes/logs'
 import dashboardRouter from './routes/dashboard'
 import listFilesRouter from './routes/listFiles'
 import configRouter from './routes/config'
+import clientsRouter from './routes/clients'
 import { startDemoLogs } from './services/logService'
 import { startLogIngest } from './services/logIngest'
 import { initLogStore } from './services/logStore'
+import { loadCustomConfig } from './config/loader'
 
 const app = express()
 const PORT = process.env.PORT ?? 4000
@@ -30,6 +32,7 @@ app.use('/events', requireAuth)
 // ─── Config export (read-only snapshot of custom.yaml) ───────────────────────
 // ─── Routers ──────────────────────────────────────────────────────────────────
 app.use('/api/config', configRouter)
+app.use('/api/clients', clientsRouter)
 app.use('/api/ads-profiles', adsProfilesRouter)
 app.use('/api/groups', groupsRouter)
 app.use('/api/dns', dnsRouter)
@@ -47,7 +50,7 @@ app.get('/events/logs', (req, res) => {
     status,
     recordType,
     action: action === 'allow' || action === 'block' ? action : undefined,
-  })
+  }, loadCustomConfig().clientNames)
 })
 
 // ─── Error handler (must be last) ────────────────────────────────────────────

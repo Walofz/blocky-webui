@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import fs from 'fs'
+import net from 'net'
 import path from 'path'
+import { Resolver } from 'dns/promises'
 import { loadCustomConfig, saveCustomConfig } from '../config/loader'
 import { UpstreamSchema } from '../config/schema'
 import { getRecentLogs, streamLogsSSE, clearLogs } from '../services/logService'
@@ -9,6 +11,56 @@ import { triggerBlockyReload } from '../services/blockyService'
 
 const router = Router()
 const LOG_DIR = process.env.LOG_DIR ?? path.join(process.env.CONFIG_DIR ?? path.join(process.cwd(), '..', 'config'), 'logs')
+
+async function probeUpstream(upstream: string) {
+  const protocol = /^(tcp\+udp|udp|tcp):/.exec(upstream)?.[1] ?? 'udp'
+  const addressAndPort = upstream.replace(/^(tcp\+udp|udp|tcp):/, '')
+  const [address, portText] = addressAndPort.split(':')
+  const port = Number(portText || 53)
+  const checkedAt = new Date().toISOString()
+  const startedAt = Date.now()
+
+  if (protocol === 'tcp') {
+    const result = await new Promise<{ ok: boolean; detail: string }>((resolve) => {
+      const socket = net.createConnection({ host: address, port })
+      const timeout = setTimeout(() => {
+        socket.destroy()
+        resolve({ ok: false, detail: 'TCP connection timed out' })
+      }, 3000)
+      socket.once('connect', () => {
+        clearTimeout(timeout)
+        socket.end()
+        resolve({ ok: true, detail: 'TCP port reachable; DNS response not queried' })
+      })
+      socket.once('error', (error) => {
+        clearTimeout(timeout)
+        resolve({ ok: false, detail: error.message })
+      })
+    })
+    return { upstream, checkedAt, ...result, latencyMs: Date.now() - startedAt }
+  }
+
+  const resolver = new Resolver()
+  resolver.setServers([`${address}:${port}`])
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const result = await Promise.race([
+    resolver.resolve4('example.com').then(
+      () => ({ ok: true, detail: 'DNS query succeeded' }),
+      (error: NodeJS.ErrnoException) => ({
+        ok: error.code === 'ENOTFOUND' || error.code === 'ENODATA',
+        detail: error.code === 'ENOTFOUND' || error.code === 'ENODATA' ? 'DNS server responded without an A record' : error.message,
+      }),
+    ),
+    new Promise<{ ok: boolean; detail: string }>((resolve) => {
+      timeout = setTimeout(() => {
+        resolver.cancel()
+        resolve({ ok: false, detail: 'DNS query timed out' })
+      }, 3000)
+    }),
+  ])
+  if (timeout) clearTimeout(timeout)
+  return { upstream, checkedAt, ...result, latencyMs: Date.now() - startedAt }
+}
 
 // GET /api/logs — recent logs (with optional filters)
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
@@ -44,15 +96,16 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       offset: Number.isFinite(parsedOffset) ? Math.max(0, parsedOffset) : 0,
     }
 
+    const clientNames = loadCustomConfig().clientNames
     const persisted = await queryPersistedLogs(filters)
     if (persisted.length > 0) {
-      res.json(persisted)
+      res.json(persisted.map((entry) => ({ ...entry, clientName: clientNames[entry.clientIP] })))
       return
     }
 
     // Fallback for startup/demo before persistence is initialized.
     const inMemory = getRecentLogs(filters)
-    res.json(inMemory)
+    res.json(inMemory.map((entry) => ({ ...entry, clientName: clientNames[entry.clientIP] })))
   } catch (err) {
     next(err)
   }
@@ -87,6 +140,15 @@ router.get('/upstreams', (_req: Request, res: Response) => {
   res.json({ upstreams: config.upstreams ?? [] })
 })
 
+router.get('/upstreams/health', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const upstreams = loadCustomConfig().upstreams ?? []
+    res.json(await Promise.all(upstreams.map(probeUpstream)))
+  } catch (err) {
+    next(err)
+  }
+})
+
 // PUT /api/logs/upstreams — save upstream list (max 5)
 router.put('/upstreams', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -111,7 +173,7 @@ router.get('/stream', (req: Request, res: Response) => {
     status,
     recordType,
     action: action === 'allow' || action === 'block' ? action : undefined,
-  })
+  }, loadCustomConfig().clientNames)
 })
 
 export default router

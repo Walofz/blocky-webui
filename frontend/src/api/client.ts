@@ -50,15 +50,29 @@ export interface Group {
   clients: string[]
 }
 
+export type ClientNames = Record<string, string>
+
 export type DnsRecord =
   | { type: 'A'; domain: string; address: string }
   | { type: 'AAAA'; domain: string; address: string }
   | { type: 'CNAME'; domain: string; target: string }
 
+export interface DnsLookupResult {
+  domain: string
+  recordType: 'A' | 'AAAA' | 'CNAME'
+  server: string
+  latencyMs: number
+  ok: boolean
+  answers: string[]
+  error?: string
+  code?: string
+}
+
 export interface LogEntry {
   id: string
   timestamp: string
   clientIP: string
+  clientName?: string
   domain: string
   upstream?: string
   resolvedIP?: string
@@ -76,7 +90,7 @@ export interface DashboardData {
     blockRate: number
   }
   topBlockedDomains: Array<{ domain: string; count: number }>
-  topClients: Array<{ ip: string; count: number }>
+  topClients: Array<{ ip: string; name?: string; count: number }>
   timelines: {
     '1h': Array<{ time: string; blocked: number; allowed: number }>
     '24h': Array<{ time: string; blocked: number; allowed: number }>
@@ -139,6 +153,20 @@ export interface ConfigImportResult {
   }
 }
 
+export interface ConfigHistoryEntry {
+  id: string
+  createdAt: string
+  size: number
+}
+
+export interface UpstreamHealth {
+  upstream: string
+  checkedAt: string
+  ok: boolean
+  detail: string
+  latencyMs: number
+}
+
 // ─── Ads Profiles ─────────────────────────────────────────────────────────────
 
 export const adsProfilesApi = {
@@ -161,6 +189,11 @@ export const groupsApi = {
   delete: (name: string) => api.delete(`/groups/${name}`).then((r) => r.data),
 }
 
+export const clientsApi = {
+  list: () => api.get<ClientNames>('/clients').then((r) => r.data),
+  saveNames: (clientNames: ClientNames) => api.put<ClientNames>('/clients', { clientNames }).then((r) => r.data),
+}
+
 // ─── DNS ──────────────────────────────────────────────────────────────────────
 
 export const dnsApi = {
@@ -171,8 +204,12 @@ export const dnsApi = {
     api.put<{ record: DnsRecord }>(`/dns/${type}/${domain}`, r).then((res) => res.data),
   delete: (type: string, domain: string) =>
     api.delete(`/dns/${type}/${encodeURIComponent(domain)}`).then((r) => r.data),
-  quickAllowlist: (domain: string) =>
-    api.post('/dns/quick-allowlist', { domain }).then((r) => r.data),
+  quickAllowlist: (domain: string, profileName: string) =>
+    api.post<{ ok: boolean; domain: string; profileName: string; alreadyAllowed: boolean; reload?: ConfigImportResult['reload'] }>(
+      '/dns/quick-allowlist', { domain, profileName }
+    ).then((r) => r.data),
+  lookup: (domain: string, recordType: DnsLookupResult['recordType']) =>
+    api.post<DnsLookupResult>('/dns/lookup', { domain, recordType }).then((r) => r.data),
 }
 
 // ─── Logs ─────────────────────────────────────────────────────────────────────
@@ -195,6 +232,7 @@ export const logsApi = {
       params: { files: clearFiles ? 'true' : 'false' },
     }).then((r) => r.data),
   getUpstreams: () => api.get<{ upstreams: string[] }>('/logs/upstreams').then((r) => r.data.upstreams),
+  checkUpstreamHealth: () => api.get<UpstreamHealth[]>('/logs/upstreams/health').then((r) => r.data),
   saveUpstreams: (upstreams: string[]) =>
     api.put<{ upstreams: string[] }>('/logs/upstreams', { upstreams }).then((r) => r.data.upstreams),
 }
@@ -214,6 +252,8 @@ export const configApi = {
   exportYaml: () => api.get<string>('/config/export', { responseType: 'text' }).then((r) => r.data),
   importYaml: (content: string) =>
     api.post<ConfigImportResult>('/config/import', { content }).then((r) => r.data),
+  history: () => api.get<ConfigHistoryEntry[]>('/config/history').then((r) => r.data),
+  restore: (id: string) => api.post<{ restored: string }>('/config/history/' + encodeURIComponent(id) + '/restore').then((r) => r.data),
 }
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────

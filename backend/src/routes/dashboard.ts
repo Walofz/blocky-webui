@@ -22,7 +22,10 @@ router.get('/', async (_req: Request, res: Response) => {
   res.json({
     stats: logSummary.stats,
     topBlockedDomains: logSummary.topBlockedDomains,
-    topClients: logSummary.topClients,
+    topClients: logSummary.topClients.map((client) => ({
+      ...client,
+      name: config.clientNames[client.ip],
+    })),
     timelines: logSummary.timelines,
     groupsHealth,
     system: status,

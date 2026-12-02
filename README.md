@@ -10,10 +10,11 @@ A management web interface for [Blocky](https://0xerr0r.github.io/blocky/) — a
 |------|-------------|
 | **Dashboard** | Query stats, block rate, top blocked domains, top clients, timeline chart (1h/24h/7d), group health, system status |
 | **Ads Profiles** | Named profiles mapping to Blocky definitions (URL/path/domain/regex/inline), selectable as blocklist or allowlist |
-| **Groups** | Client groups mapped to one or more ads profiles (by client IP/range) |
-| **Custom DNS** | Manage A, AAAA, CNAME records with validation (CNAME loop detection) |
-| **Realtime Logs** | SSE-streamed DNS query log with domain/client/group/action filters and quick-allowlist action |
+| **Groups** | Client groups mapped to one or more ads profiles (by client IP/range), with optional client labels |
+| **Custom DNS** | Manage A, AAAA, CNAME records with validation (CNAME loop detection) and test DNS lookups against Blocky |
+| **Realtime Logs** | SSE-streamed DNS query log with domain/client/group/action filters, quick allowlisting, and upstream health checks |
 | **Reports** | Generate quick operational snapshots, filter by time window, preview/print PDF, and export report data as JSON/CSV/PDF (Thai/English) |
+| **Config History** | Automatically retain the 50 latest pre-save snapshots and restore a previous `custom.yaml` |
 
 ---
 
@@ -184,6 +185,8 @@ CONFIG_DIR=/etc/blocky npm run dev
 | `PORT` | `4000` | Backend HTTP port |
 | `CONFIG_DIR` | `../config` | Directory containing `config.yaml` / `custom.yaml` |
 | `BLOCKY_URL` | *(unset)* | Base URL of live Blocky HTTP API (e.g. `http://192.168.1.1:4000`). When unset, demo mode activates. |
+| `BLOCKY_DNS_HOST` | Host from `BLOCKY_URL` | DNS host used by the Custom DNS lookup tool when it differs from the HTTP API host |
+| `BLOCKY_DNS_PORT` | `53` | DNS listener port used by the Custom DNS lookup tool |
 | `BLOCKY_CONTAINER` | `blocky` | Name of the Blocky Docker container to restart when config changes |
 | `DOCKER_SOCK` | `/var/run/docker.sock` | Docker socket used to restart Blocky. If unavailable, falls back to `POST /api/lists/refresh`. |
 | `LOG_DIR` | `$CONFIG_DIR/logs` | Directory where Blocky writes its CSV query log files (tailed for realtime logs) |

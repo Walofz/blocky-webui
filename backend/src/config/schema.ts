@@ -115,6 +115,7 @@ export const CustomConfigSchema = z.object({
   version: z.number().int().default(1),
   adsProfiles: z.array(AdsProfileSchema).default([]),
   groups: z.array(GroupSchema).default([]),
+  clientNames: z.record(z.string().trim().min(1)).default({}),
   upstreams: UpstreamSchema.default([]),
   dnsRecords: z.array(DnsRecordSchema).default([]),
 })

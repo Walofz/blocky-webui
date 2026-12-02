@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import { Save, FileText, Pencil, Download, Upload } from 'lucide-react'
-import { configApi, listFilesApi, SavedListFile } from '../api/client'
+import { configApi, listFilesApi, ConfigHistoryEntry, SavedListFile } from '../api/client'
 
 export default function ListFiles() {
   const [fileName, setFileName] = useState('allow-pr')
   const [content, setContent] = useState('')
   const [savedPath, setSavedPath] = useState<string | null>(null)
   const [files, setFiles] = useState<SavedListFile[]>([])
+  const [history, setHistory] = useState<ConfigHistoryEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -16,7 +17,9 @@ export default function ListFiles() {
   const load = async () => {
     try {
       setLoading(true)
-      setFiles(await listFilesApi.list())
+      const [savedFiles, configHistory] = await Promise.all([listFilesApi.list(), configApi.history()])
+      setFiles(savedFiles)
+      setHistory(configHistory)
     } catch {
       setError('Failed to load saved list files')
     } finally {
@@ -95,6 +98,18 @@ export default function ListFiles() {
     }
   }
 
+  const handleRestoreConfig = async (entry: ConfigHistoryEntry) => {
+    if (!confirm(`Restore config from ${new Date(entry.createdAt).toLocaleString()}? Current config will be saved to history first.`)) return
+    try {
+      setError(null)
+      await configApi.restore(entry.id)
+      await load()
+      alert('Config restored and applied successfully')
+    } catch (e: unknown) {
+      setError(getErrorMsg(e))
+    }
+  }
+
   return (
     <div className="p-4 sm:p-6 w-full max-w-6xl mx-auto">
       <div className="mb-6">
@@ -129,6 +144,30 @@ export default function ListFiles() {
           </div>
         </div>
       </div>
+
+      <section className="card mb-6">
+        <div className="mb-3">
+          <h2 className="text-lg font-semibold">Config History</h2>
+          <p className="mt-1 text-sm text-gray-500">Previous configs are captured automatically before each save. The latest 50 are retained.</p>
+        </div>
+        {history.length === 0 ? (
+          <p className="text-sm text-gray-500">No previous config snapshots yet.</p>
+        ) : (
+          <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+            {history.map((entry) => (
+              <li key={entry.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium">{new Date(entry.createdAt).toLocaleString()}</p>
+                  <p className="text-xs text-gray-500">{(entry.size / 1024).toFixed(1)} KB · {entry.id}</p>
+                </div>
+                <button type="button" className="btn-secondary justify-center" onClick={() => handleRestoreConfig(entry)}>
+                  Restore
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <div className="card mb-6 space-y-4">
         <div>

@@ -6,6 +6,7 @@ export interface LogEntry {
   id: string
   timestamp: string
   clientIP: string
+  clientName?: string
   domain: string
   upstream?: string
   resolvedIP?: string
@@ -89,7 +90,7 @@ export function streamLogsSSE(res: Response, filters: {
   status?: string
   recordType?: string
   action?: 'allow' | 'block'
-}): () => void {
+}, clientNames: Record<string, string> = {}): () => void {
   res.setHeader('Content-Type', 'text/event-stream')
   res.setHeader('Cache-Control', 'no-cache')
   res.setHeader('Connection', 'keep-alive')
@@ -103,7 +104,7 @@ export function streamLogsSSE(res: Response, filters: {
     if (filters.recordType && entry.recordType?.toUpperCase() !== filters.recordType.toUpperCase()) return
     if (filters.action && entry.action !== filters.action) return
 
-    res.write(`data: ${JSON.stringify(entry)}\n\n`)
+    res.write(`data: ${JSON.stringify({ ...entry, clientName: clientNames[entry.clientIP] })}\n\n`)
   }
 
   logEmitter.on('log', send)

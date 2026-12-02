@@ -1,8 +1,9 @@
 import fs from 'fs'
+import path from 'path'
 import yaml from 'js-yaml'
 import { Router, Request, Response, NextFunction } from 'express'
 import { CustomConfigSchema } from '../config/schema'
-import { CUSTOM_YAML, loadCustomConfig, saveCustomConfig } from '../config/loader'
+import { CONFIG_HISTORY_DIR, CUSTOM_YAML, loadCustomConfig, saveCustomConfig } from '../config/loader'
 import { triggerBlockyReload } from '../services/blockyService'
 
 const router = Router()
@@ -23,6 +24,48 @@ router.get('/export', (_req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/x-yaml; charset=utf-8')
   res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`)
   res.send(content)
+})
+
+router.get('/history', (_req: Request, res: Response) => {
+  if (!fs.existsSync(CONFIG_HISTORY_DIR)) {
+    res.json([])
+    return
+  }
+
+  const history = fs.readdirSync(CONFIG_HISTORY_DIR)
+    .filter((name) => /^\d+-\d+-\d+\.yaml$/.test(name))
+    .sort()
+    .reverse()
+    .map((name) => ({
+      id: name,
+      createdAt: new Date(Number(name.split('-')[0])).toISOString(),
+      size: fs.statSync(path.join(CONFIG_HISTORY_DIR, name)).size,
+    }))
+
+  res.json(history)
+})
+
+router.post('/history/:id/restore', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id
+    if (!/^\d+-\d+-\d+\.yaml$/.test(id)) {
+      res.status(400).json({ error: 'Invalid config history id' })
+      return
+    }
+
+    const snapshotPath = path.join(CONFIG_HISTORY_DIR, id)
+    if (!fs.existsSync(snapshotPath)) {
+      res.status(404).json({ error: 'Config history entry not found' })
+      return
+    }
+
+    const parsed = CustomConfigSchema.parse(yaml.load(fs.readFileSync(snapshotPath, 'utf8')))
+    saveCustomConfig(parsed)
+    const reload = await triggerBlockyReload()
+    res.json({ restored: id, reload })
+  } catch (err) {
+    next(err)
+  }
 })
 
 // POST /api/config/import

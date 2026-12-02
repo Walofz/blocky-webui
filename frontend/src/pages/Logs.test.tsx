@@ -9,6 +9,12 @@ vi.mock('../hooks/useLogStream', () => ({
 }))
 
 vi.mock('../api/client', () => ({
+  adsProfilesApi: {
+    list: vi.fn().mockResolvedValue([]),
+  },
+  dnsApi: {
+    quickAllowlist: vi.fn(),
+  },
   logsApi: {
     list: vi.fn(),
     getUpstreams: vi.fn(),

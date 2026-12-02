@@ -36,6 +36,7 @@ function main() {
         clients: ['127.0.0.1'],
       },
     ],
+    clientNames: {},
     upstreams: [],
     dnsRecords: [],
   }

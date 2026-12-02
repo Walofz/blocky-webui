@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2, Users } from 'lucide-react'
-import { groupsApi, adsProfilesApi, Group, AdsProfile } from '../api/client'
+import { groupsApi, adsProfilesApi, clientsApi, ClientNames, Group, AdsProfile } from '../api/client'
 
 interface FormState {
   name: string
@@ -19,13 +19,19 @@ export default function Groups() {
   const [form, setForm] = useState<FormState>(emptyForm)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [clientNames, setClientNames] = useState<ClientNames>({})
+  const [clientIP, setClientIP] = useState('')
+  const [clientName, setClientName] = useState('')
+  const [savingClientNames, setSavingClientNames] = useState(false)
+  const [clientNameError, setClientNameError] = useState<string | null>(null)
 
   const load = async () => {
     try {
       setLoading(true)
-      const [g, p] = await Promise.all([groupsApi.list(), adsProfilesApi.list()])
+      const [g, p, names] = await Promise.all([groupsApi.list(), adsProfilesApi.list(), clientsApi.list()])
       setGroups(g)
       setProfiles(p)
+      setClientNames(names)
     } catch {
       setError('Failed to load data')
     } finally {
@@ -82,6 +88,41 @@ export default function Groups() {
     }
   }
 
+  const saveClientName = async () => {
+    const ip = clientIP.trim()
+    const name = clientName.trim()
+    if (!ip || !name) {
+      setClientNameError('Enter both a client IP and a display name.')
+      return
+    }
+    try {
+      setSavingClientNames(true)
+      setClientNameError(null)
+      const saved = await clientsApi.saveNames({ ...clientNames, [ip]: name })
+      setClientNames(saved)
+      setClientIP('')
+      setClientName('')
+    } catch (e: unknown) {
+      setClientNameError(getErrorMsg(e))
+    } finally {
+      setSavingClientNames(false)
+    }
+  }
+
+  const deleteClientName = async (ip: string) => {
+    const next = { ...clientNames }
+    delete next[ip]
+    try {
+      setSavingClientNames(true)
+      setClientNameError(null)
+      setClientNames(await clientsApi.saveNames(next))
+    } catch (e: unknown) {
+      setClientNameError(getErrorMsg(e))
+    } finally {
+      setSavingClientNames(false)
+    }
+  }
+
   return (
     <div className="p-4 sm:p-6 w-full max-w-5xl mx-auto">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
@@ -93,6 +134,34 @@ export default function Groups() {
           <Plus size={16} /> New Group
         </button>
       </div>
+
+      <section className="card mb-6">
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold">Client Names</h2>
+          <p className="mt-1 text-sm text-gray-500">Assign labels to IP addresses for clearer logs and dashboard stats.</p>
+        </div>
+        {clientNameError && <p className="mb-3 text-sm text-red-600">{clientNameError}</p>}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+          <input className="input font-mono" placeholder="Client IP (e.g. 192.168.1.10)" value={clientIP} onChange={(event) => setClientIP(event.target.value)} />
+          <input className="input" placeholder="Display name" value={clientName} onChange={(event) => setClientName(event.target.value)} />
+          <button type="button" className="btn-primary justify-center" onClick={saveClientName} disabled={savingClientNames}>
+            {savingClientNames ? 'Saving…' : 'Save name'}
+          </button>
+        </div>
+        {Object.keys(clientNames).length > 0 && (
+          <div className="mt-4 divide-y divide-gray-100 dark:divide-gray-700">
+            {Object.entries(clientNames).map(([ip, name]) => (
+              <div key={ip} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span><span className="mr-2 font-medium">{name}</span><span className="font-mono text-xs text-gray-500">{ip}</span></span>
+                <div className="flex gap-2">
+                  <button type="button" className="btn-secondary px-2 py-1" onClick={() => { setClientIP(ip); setClientName(name) }} aria-label={`Edit name for ${ip}`}><Pencil size={14} /></button>
+                  <button type="button" className="btn-danger px-2 py-1" onClick={() => deleteClientName(ip)} disabled={savingClientNames} aria-label={`Delete name for ${ip}`}><Trash2 size={14} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Form */}
       {showForm && (
@@ -183,7 +252,7 @@ export default function Groups() {
                 {g.clients.length > 0 ? (
                   <div className="flex flex-wrap gap-1 mt-2">
                     {g.clients.map((c) => (
-                      <span key={c} className="badge-gray font-mono text-xs">{c}</span>
+                      <span key={c} className="badge-gray text-xs">{clientNames[c] && <strong className="mr-1">{clientNames[c]}</strong>}<span className="font-mono">{c}</span></span>
                     ))}
                   </div>
                 ) : (

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Wifi, WifiOff, Eraser, ShieldCheck, ShieldOff } from 'lucide-react'
 import clsx from 'clsx'
 import { useLogStream } from '../hooks/useLogStream'
-import { logsApi, LogEntry } from '../api/client'
+import { adsProfilesApi, dnsApi, logsApi, AdsProfile, LogEntry, UpstreamHealth } from '../api/client'
 
 interface Filters {
   domain: string
@@ -21,7 +21,12 @@ export default function Logs() {
   const [upstreams, setUpstreams] = useState<string[]>([])
   const [customUpstream, setCustomUpstream] = useState('')
   const [savingUpstreams, setSavingUpstreams] = useState(false)
+  const [upstreamHealth, setUpstreamHealth] = useState<UpstreamHealth[]>([])
+  const [checkingUpstreams, setCheckingUpstreams] = useState(false)
   const [clearingLogs, setClearingLogs] = useState(false)
+  const [profiles, setProfiles] = useState<AdsProfile[]>([])
+  const [allowlistProfile, setAllowlistProfile] = useState('')
+  const [allowingDomain, setAllowingDomain] = useState<string | null>(null)
 
   const UPSTREAM_PRESETS = ['1.1.1.1', '8.8.8.8', '9.9.9.9', '208.67.222.222', '94.140.14.14']
 
@@ -53,6 +58,13 @@ export default function Logs() {
 
   useEffect(() => {
     logsApi.getUpstreams().then(setUpstreams).catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    adsProfilesApi.list().then((items) => {
+      setProfiles(items)
+      setAllowlistProfile(items.find((item) => item.allowlists.length > 0)?.name ?? items[0]?.name ?? '')
+    }).catch(() => undefined)
   }, [])
 
   const displayLogs = liveMode ? streamLogs : staticLogs
@@ -93,6 +105,17 @@ export default function Logs() {
     }
   }
 
+  const checkUpstreamHealth = async () => {
+    try {
+      setCheckingUpstreams(true)
+      setUpstreamHealth(await logsApi.checkUpstreamHealth())
+    } catch {
+      alert('Upstream health check failed')
+    } finally {
+      setCheckingUpstreams(false)
+    }
+  }
+
   const clearBackendLogs = async (clearFiles: boolean) => {
     try {
       setClearingLogs(true)
@@ -107,6 +130,27 @@ export default function Logs() {
       alert('Clear logs failed')
     } finally {
       setClearingLogs(false)
+    }
+  }
+
+  const quickAllowlist = async (domain: string) => {
+    if (!allowlistProfile) {
+      alert('Create an Ads Profile first, then choose it for the allowlist.')
+      return
+    }
+    try {
+      setAllowingDomain(domain)
+      const result = await dnsApi.quickAllowlist(domain, allowlistProfile)
+      alert(result.alreadyAllowed
+        ? `${domain} is already allowlisted in ${allowlistProfile}`
+        : `${domain} added to ${allowlistProfile}`)
+    } catch (error) {
+      const message = error && typeof error === 'object' && 'response' in error
+        ? (error as { response?: { data?: { error?: string } } }).response?.data?.error
+        : undefined
+      alert(message ?? 'Quick allowlist failed')
+    } finally {
+      setAllowingDomain(null)
     }
   }
 
@@ -157,9 +201,14 @@ export default function Logs() {
       <div className="mb-4 rounded-lg border border-gray-200 bg-white p-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
           <h2 className="text-sm font-semibold text-gray-700">Upstreams ({upstreams.length}/5)</h2>
-          <button className="btn btn-primary w-full sm:w-auto justify-center" onClick={saveUpstreams} disabled={savingUpstreams || upstreams.length > 5}>
-            {savingUpstreams ? 'Saving…' : 'Save Upstreams'}
-          </button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button className="btn-secondary w-full justify-center sm:w-auto" onClick={checkUpstreamHealth} disabled={checkingUpstreams || upstreams.length === 0}>
+              {checkingUpstreams ? 'Checking…' : 'Check health'}
+            </button>
+            <button className="btn btn-primary w-full sm:w-auto justify-center" onClick={saveUpstreams} disabled={savingUpstreams || upstreams.length > 5}>
+              {savingUpstreams ? 'Saving…' : 'Save Upstreams'}
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2 mb-3">
           {UPSTREAM_PRESETS.map((ip) => (
@@ -193,6 +242,34 @@ export default function Logs() {
             ))}
           </div>
         )}
+        {upstreamHealth.length > 0 && (
+          <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-700">
+            {upstreamHealth.map((result) => (
+              <li key={result.upstream} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
+                <span className="font-mono">{result.upstream}</span>
+                <span className={result.ok ? 'text-green-600' : 'text-red-600'}>
+                  {result.ok ? `Healthy · ${result.latencyMs} ms` : `Unreachable · ${result.detail}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
+        <label htmlFor="allowlist-profile" className="text-sm text-gray-600">Quick allowlist profile</label>
+        <select
+          id="allowlist-profile"
+          className="input text-sm sm:max-w-xs"
+          value={allowlistProfile}
+          onChange={(event) => setAllowlistProfile(event.target.value)}
+          disabled={profiles.length === 0}
+        >
+          {profiles.length === 0 ? <option value="">No Ads Profiles</option> : profiles.map((profile) => (
+            <option key={profile.name} value={profile.name}>{profile.name}</option>
+          ))}
+        </select>
       </div>
 
       {/* Filters */}
@@ -247,6 +324,7 @@ export default function Logs() {
                 <th className="text-left px-3 py-2 font-semibold text-gray-500">Status</th>
                 <th className="text-left px-3 py-2 font-semibold text-gray-500">Type</th>
                 <th className="text-left px-3 py-2 font-semibold text-gray-500">ms</th>
+                <th className="text-right px-3 py-2 font-semibold text-gray-500">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
@@ -261,7 +339,10 @@ export default function Logs() {
                   <td className="px-3 py-1.5 text-gray-400 whitespace-nowrap">
                     {new Date(log.timestamp).toLocaleTimeString()}
                   </td>
-                  <td className="px-3 py-1.5 font-mono">{log.clientIP}</td>
+                  <td className="px-3 py-1.5">
+                    {log.clientName && <span className="mr-1 font-sans font-medium">{log.clientName}</span>}
+                    <span className="font-mono">{log.clientIP}</span>
+                  </td>
                   <td className="px-3 py-1.5 font-mono">{log.domain}</td>
                   <td className="px-3 py-1.5 font-mono text-gray-500">{log.upstream ?? '—'}</td>
                   <td className="px-3 py-1.5 font-mono text-gray-500">{log.resolvedIP ?? '—'}</td>
@@ -283,6 +364,19 @@ export default function Logs() {
                   <td className="px-3 py-1.5 text-gray-500">{log.recordType ?? '—'}</td>
                   <td className="px-3 py-1.5 text-gray-400">
                     {log.responseTime != null ? log.responseTime : '—'}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">
+                    {log.status === 'BLOCKED' && (
+                      <button
+                        type="button"
+                        className="btn-secondary px-2 py-1 text-xs"
+                        onClick={() => quickAllowlist(log.domain)}
+                        disabled={!allowlistProfile || allowingDomain === log.domain}
+                        title={`Add ${log.domain} to ${allowlistProfile || 'an Ads Profile'} allowlist`}
+                      >
+                        <ShieldCheck size={13} /> {allowingDomain === log.domain ? 'Saving…' : 'Allow'}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

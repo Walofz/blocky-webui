@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Plus, Trash2, Pencil } from 'lucide-react'
-import { dnsApi, DnsRecord } from '../api/client'
+import { Plus, Trash2, Pencil, Search } from 'lucide-react'
+import { dnsApi, DnsRecord, DnsLookupResult } from '../api/client'
 
 type RecordType = 'A' | 'AAAA' | 'CNAME'
 
@@ -22,6 +22,11 @@ export default function CustomDNS() {
   const [form, setForm] = useState<FormState>(emptyForm)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [lookupDomain, setLookupDomain] = useState('')
+  const [lookupType, setLookupType] = useState<DnsLookupResult['recordType']>('A')
+  const [lookupResult, setLookupResult] = useState<DnsLookupResult | null>(null)
+  const [lookupError, setLookupError] = useState<string | null>(null)
+  const [lookingUp, setLookingUp] = useState(false)
 
   const load = async () => {
     try {
@@ -100,6 +105,19 @@ export default function CustomDNS() {
     return 'badge-gray'
   }
 
+  const handleLookup = async () => {
+    try {
+      setLookingUp(true)
+      setLookupError(null)
+      setLookupResult(await dnsApi.lookup(lookupDomain, lookupType))
+    } catch (e: unknown) {
+      setLookupResult(null)
+      setLookupError(getErrorMsg(e))
+    } finally {
+      setLookingUp(false)
+    }
+  }
+
   return (
     <div className="p-4 sm:p-6 w-full max-w-6xl mx-auto">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
@@ -111,6 +129,43 @@ export default function CustomDNS() {
           <Plus size={16} /> New Record
         </button>
       </div>
+
+      <section className="card mb-6">
+        <div className="mb-3">
+          <h2 className="text-lg font-semibold">Test DNS Lookup</h2>
+          <p className="mt-1 text-sm text-gray-500">Query the configured Blocky DNS listener and inspect its answer and response time.</p>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_8rem_auto]">
+          <input className="input font-mono" placeholder="example.com" value={lookupDomain} onChange={(event) => setLookupDomain(event.target.value)} />
+          <select className="input" value={lookupType} onChange={(event) => setLookupType(event.target.value as DnsLookupResult['recordType'])}>
+            <option value="A">A</option>
+            <option value="AAAA">AAAA</option>
+            <option value="CNAME">CNAME</option>
+          </select>
+          <button type="button" className="btn-primary justify-center" onClick={handleLookup} disabled={lookingUp || !lookupDomain.trim()}>
+            <Search size={14} /> {lookingUp ? 'Testing…' : 'Test'}
+          </button>
+        </div>
+        {lookupError && <p role="alert" className="mt-3 text-sm text-red-600">{lookupError}</p>}
+        {lookupResult && (
+          <div className="mt-3 border-t border-gray-100 pt-3 text-sm dark:border-gray-700">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className={lookupResult.ok ? 'font-semibold text-green-600' : 'font-semibold text-red-600'}>
+                {lookupResult.ok ? 'Response received' : 'Lookup failed'}
+              </span>
+              <span className="text-gray-500">{lookupResult.latencyMs} ms · {lookupResult.server}</span>
+              {lookupResult.code && <span className="font-mono text-xs text-gray-500">{lookupResult.code}</span>}
+            </div>
+            {lookupResult.answers.length > 0 ? (
+              <ul className="mt-2 space-y-1 font-mono text-xs">
+                {lookupResult.answers.map((answer) => <li key={answer}>{answer}</li>)}
+              </ul>
+            ) : lookupResult.error ? (
+              <p className="mt-2 text-gray-500">{lookupResult.error}</p>
+            ) : null}
+          </div>
+        )}
+      </section>
 
       {/* Filters */}
       <div className="grid grid-cols-1 sm:grid-cols-[8rem_1fr] gap-3 mb-4">
