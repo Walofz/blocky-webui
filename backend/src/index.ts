@@ -10,10 +10,12 @@ import dashboardRouter from './routes/dashboard'
 import listFilesRouter from './routes/listFiles'
 import configRouter from './routes/config'
 import clientsRouter from './routes/clients'
+import listUpdatesRouter from './routes/listUpdates'
 import { startDemoLogs } from './services/logService'
 import { startLogIngest } from './services/logIngest'
 import { initLogStore } from './services/logStore'
 import { loadCustomConfig } from './config/loader'
+import { startListUpdateScheduler } from './services/listUpdateScheduler'
 
 const app = express()
 const PORT = process.env.PORT ?? 4000
@@ -39,6 +41,7 @@ app.use('/api/dns', dnsRouter)
 app.use('/api/logs', logsRouter)
 app.use('/api/dashboard', dashboardRouter)
 app.use('/api/list-files', listFilesRouter)
+app.use('/api/list-updates', listUpdatesRouter)
 
 // SSE logs stream is also accessible at /events/logs for convenience
 app.get('/events/logs', (req, res) => {
@@ -59,6 +62,7 @@ app.use(errorHandler)
 // ─── Start ────────────────────────────────────────────────────────────────────
 async function bootstrap(): Promise<void> {
   await initLogStore()
+  startListUpdateScheduler()
 
   app.listen(PORT, () => {
     console.log(`Blocky WebUI backend running on http://localhost:${PORT}`)

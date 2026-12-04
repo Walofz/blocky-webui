@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import cron from 'node-cron'
 
 // ─── Ads Profile ──────────────────────────────────────────────────────────────
 
@@ -113,6 +114,12 @@ export const BootstrapDnsEntrySchema = z.object({
 export const BootstrapDnsSchema = z.array(BootstrapDnsEntrySchema).max(5, 'Bootstrap DNS can have at most 5 entries')
 export type BootstrapDnsEntry = z.infer<typeof BootstrapDnsEntrySchema>
 
+export const ListUpdateScheduleSchema = z.object({
+  enabled: z.boolean().default(false),
+  cronExpression: z.string().trim().min(1).default('0 3 * * *').refine(cron.validate, 'Invalid cron expression'),
+}).default({ enabled: false, cronExpression: '0 3 * * *' })
+export type ListUpdateSchedule = z.infer<typeof ListUpdateScheduleSchema>
+
 // ─── List Files ───────────────────────────────────────────────────────────────
 
 export const ListFilePayloadSchema = z.object({
@@ -172,6 +179,7 @@ export const CustomConfigSchema = z.object({
   upstreams: UpstreamSchema.default([]),
   upstreamAliases: UpstreamAliasesSchema.default({}),
   bootstrapDns: BootstrapDnsSchema.default([]),
+  listUpdateSchedule: ListUpdateScheduleSchema,
   dnsRecords: z.array(DnsRecordSchema).default([]),
 })
 export type CustomConfig = z.infer<typeof CustomConfigSchema>

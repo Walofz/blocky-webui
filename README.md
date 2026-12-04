@@ -207,6 +207,10 @@ CONFIG_DIR=/etc/blocky npm run dev
 - Reports language selection is persisted in localStorage and restored on the next visit.
 - Reports include quick analytics for top blocked record types and latency percentiles (p50/p95/p99) from the selected range.
 
+### Blocklist Updates
+
+Open **List Updates** from the sidebar to refresh Blocky's downloaded blocklists immediately or configure an automatic cron schedule. Schedules are saved in `custom.yaml` and restored when the backend starts. Cron expressions use five fields (`minute hour day-of-month month day-of-week`) in the backend server's local timezone; for example, `0 3 * * *` runs daily at 03:00 and `0 */6 * * *` runs every six hours. Scheduling is disabled by default. Set `BLOCKY_URL` to the Blocky HTTP API for manual and scheduled refreshes to work.
+
 ### Upstream DNS (DoH / DoT)
 
 Configure upstream resolvers on the dedicated **Upstream DNS** page in the sidebar. Add up to five resolvers, set a custom alias for each one, and select **Save settings** to update `custom.yaml`, regenerate `config.generated.yaml`, and apply the change through the configured Blocky reload/restart flow. The alias is shown in query logs instead of the full resolver URL; hover over it to see the endpoint.

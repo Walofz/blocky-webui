@@ -4,7 +4,7 @@ import os from 'os'
 import path from 'path'
 import yaml from 'js-yaml'
 import { generateBlockyConfig } from '../generateService'
-import { BootstrapDnsSchema, CustomConfig, UpstreamSchema } from '../../config/schema'
+import { BootstrapDnsSchema, CustomConfig, ListUpdateScheduleSchema, UpstreamSchema } from '../../config/schema'
 
 function main() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'blocky-generate-'))
@@ -15,6 +15,12 @@ function main() {
     'tcp-tls:1.1.1.1:853',
   ]), ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
   assert.throws(() => BootstrapDnsSchema.parse([{ upstream: 'https://dns.google/dns-query' }]))
+  assert.deepStrictEqual(ListUpdateScheduleSchema.parse(undefined), {
+    enabled: false,
+    cronExpression: '0 3 * * *',
+  })
+  assert.strictEqual(ListUpdateScheduleSchema.parse({ enabled: true, cronExpression: '0 */6 * * *' }).enabled, true)
+  assert.throws(() => ListUpdateScheduleSchema.parse({ enabled: true, cronExpression: 'not a cron' }))
 
   const custom: CustomConfig = {
     version: 1,
@@ -50,6 +56,7 @@ function main() {
       { upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8', '8.8.4.4'] },
       { resolvFile: '/etc/resolv.conf' },
     ],
+    listUpdateSchedule: { enabled: false, cronExpression: '0 3 * * *' },
     dnsRecords: [],
   }
 

@@ -64,6 +64,22 @@ export async function triggerBlockyReload(): Promise<{ ok: boolean; message: str
   }
 }
 
+export async function refreshBlockyLists(): Promise<{ ok: boolean; message: string }> {
+  if (!process.env.BLOCKY_URL) {
+    return { ok: false, message: 'BLOCKY_URL is not configured; list refresh is unavailable' }
+  }
+
+  try {
+    await axios.post(LISTS_REFRESH_ENDPOINT, null, { timeout: 60000 })
+    console.log('[blocky] Blocklists refreshed on request')
+    return { ok: true, message: 'Blocky list refresh started successfully' }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err)
+    console.error('[blocky] List refresh failed:', msg)
+    return { ok: false, message: `Blocky list refresh failed: ${msg}` }
+  }
+}
+
 export async function getBlockyStatus(): Promise<{
   up: boolean
   lastReloadAt: string | null

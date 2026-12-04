@@ -8,6 +8,7 @@ import {
   FileText,
   ScrollText,
   Network,
+  RefreshCw,
   BarChart3,
   Box,
   Moon,
@@ -23,6 +24,7 @@ const navItems = [
   { to: '/list-files', label: 'List Files', icon: FileText },
   { to: '/logs', label: 'Realtime Logs', icon: ScrollText },
   { to: '/upstreams', label: 'Upstream DNS', icon: Network },
+  { to: '/list-updates', label: 'List Updates', icon: RefreshCw },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
 ]
 

@@ -17,6 +17,7 @@ const defaultConfig: CustomConfig = {
   upstreams: [],
   upstreamAliases: {},
   bootstrapDns: [],
+  listUpdateSchedule: { enabled: false, cronExpression: '0 3 * * *' },
   dnsRecords: [],
 }
 

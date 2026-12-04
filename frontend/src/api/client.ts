@@ -175,6 +175,19 @@ export interface BootstrapDnsEntry {
 
 export type UpstreamAliases = Record<string, string>
 
+export interface ListUpdateSchedule {
+  enabled: boolean
+  cronExpression: string
+}
+
+export interface ListUpdateStatus {
+  schedule: ListUpdateSchedule
+  running: boolean
+  lastRunAt: string | null
+  lastResult: { ok: boolean; message: string } | null
+  nextRunAt: string | null
+}
+
 // ─── Ads Profiles ─────────────────────────────────────────────────────────────
 
 export const adsProfilesApi = {
@@ -260,6 +273,13 @@ export const listFilesApi = {
   get: (name: string) => api.get<SavedListFileDetail>(`/list-files/${encodeURIComponent(name)}`).then((r) => r.data),
   save: (payload: SaveListFilePayload) =>
     api.post<SaveListFileResponse>('/list-files', payload).then((r) => r.data),
+}
+
+export const listUpdatesApi = {
+  getStatus: () => api.get<ListUpdateStatus>('/list-updates/schedule').then((r) => r.data),
+  saveSchedule: (schedule: ListUpdateSchedule) =>
+    api.put<ListUpdateStatus>('/list-updates/schedule', { schedule }).then((r) => r.data),
+  refreshNow: () => api.post<ListUpdateStatus & { ok: boolean; message: string; refreshedAt: string }>('/list-updates/refresh').then((r) => r.data),
 }
 
 // ─── Config Import/Export ────────────────────────────────────────────────────
