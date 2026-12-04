@@ -173,6 +173,8 @@ export interface BootstrapDnsEntry {
   resolvFile?: string
 }
 
+export type UpstreamAliases = Record<string, string>
+
 // ─── Ads Profiles ─────────────────────────────────────────────────────────────
 
 export const adsProfilesApi = {
@@ -237,10 +239,18 @@ export const logsApi = {
     api.delete<{ cleared: boolean; removedBuffer: number; removedFiles: number }>('/logs', {
       params: { files: clearFiles ? 'true' : 'false' },
     }).then((r) => r.data),
-  getUpstreamConfig: () => api.get<{ upstreams: string[]; bootstrapDns: BootstrapDnsEntry[] }>('/logs/upstreams').then((r) => r.data),
+  getUpstreamConfig: () => api.get<{
+    upstreams: string[]
+    upstreamAliases: UpstreamAliases
+    bootstrapDns: BootstrapDnsEntry[]
+  }>('/logs/upstreams').then((r) => r.data),
   checkUpstreamHealth: () => api.get<UpstreamHealth[]>('/logs/upstreams/health').then((r) => r.data),
-  saveUpstreams: (upstreams: string[], bootstrapDns: BootstrapDnsEntry[]) =>
-    api.put<{ upstreams: string[]; bootstrapDns: BootstrapDnsEntry[] }>('/logs/upstreams', { upstreams, bootstrapDns }).then((r) => r.data),
+  saveUpstreams: (upstreams: string[], upstreamAliases: UpstreamAliases, bootstrapDns: BootstrapDnsEntry[]) =>
+    api.put<{
+      upstreams: string[]
+      upstreamAliases: UpstreamAliases
+      bootstrapDns: BootstrapDnsEntry[]
+    }>('/logs/upstreams', { upstreams, upstreamAliases, bootstrapDns }).then((r) => r.data),
 }
 
 // ─── List Files ───────────────────────────────────────────────────────────────

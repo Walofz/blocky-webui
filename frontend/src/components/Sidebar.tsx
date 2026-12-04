@@ -7,6 +7,7 @@ import {
   Globe,
   FileText,
   ScrollText,
+  Network,
   BarChart3,
   Box,
   Moon,
@@ -21,6 +22,7 @@ const navItems = [
   { to: '/dns', label: 'Custom DNS', icon: Globe },
   { to: '/list-files', label: 'List Files', icon: FileText },
   { to: '/logs', label: 'Realtime Logs', icon: ScrollText },
+  { to: '/upstreams', label: 'Upstream DNS', icon: Network },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
 ]
 

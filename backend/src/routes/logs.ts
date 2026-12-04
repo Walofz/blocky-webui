@@ -5,7 +5,7 @@ import tls from 'tls'
 import path from 'path'
 import { Resolver } from 'dns/promises'
 import { loadCustomConfig, saveCustomConfig } from '../config/loader'
-import { BootstrapDnsSchema, UpstreamSchema } from '../config/schema'
+import { BootstrapDnsSchema, UpstreamAliasesSchema, UpstreamSchema } from '../config/schema'
 import { getRecentLogs, streamLogsSSE, clearLogs } from '../services/logService'
 import { queryPersistedLogs, clearPersistedLogs } from '../services/logStore'
 import { triggerBlockyReload } from '../services/blockyService'
@@ -162,7 +162,11 @@ router.delete('/', async (req: Request, res: Response, next: NextFunction) => {
 // GET /api/logs/upstreams — current upstream list from custom config
 router.get('/upstreams', (_req: Request, res: Response) => {
   const config = loadCustomConfig()
-  res.json({ upstreams: config.upstreams ?? [], bootstrapDns: config.bootstrapDns ?? [] })
+  res.json({
+    upstreams: config.upstreams ?? [],
+    upstreamAliases: config.upstreamAliases ?? {},
+    bootstrapDns: config.bootstrapDns ?? [],
+  })
 })
 
 router.get('/upstreams/health', async (_req: Request, res: Response, next: NextFunction) => {
@@ -179,14 +183,20 @@ router.put('/upstreams', async (req: Request, res: Response, next: NextFunction)
   try {
     const upstreams = UpstreamSchema.parse(req.body?.upstreams)
     const config = loadCustomConfig()
+    const upstreamAliases = req.body?.upstreamAliases === undefined
+      ? config.upstreamAliases
+      : UpstreamAliasesSchema.parse(req.body.upstreamAliases)
     const bootstrapDns = req.body?.bootstrapDns === undefined
       ? config.bootstrapDns
       : BootstrapDnsSchema.parse(req.body.bootstrapDns)
     config.upstreams = upstreams
+    config.upstreamAliases = Object.fromEntries(
+      Object.entries(upstreamAliases).filter(([upstream]) => upstreams.includes(upstream)),
+    )
     config.bootstrapDns = bootstrapDns
     saveCustomConfig(config)
     const reload = await triggerBlockyReload()
-    res.json({ upstreams, bootstrapDns, reload })
+    res.json({ upstreams, upstreamAliases: config.upstreamAliases, bootstrapDns, reload })
   } catch (err) {
     next(err)
   }

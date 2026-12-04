@@ -44,6 +44,7 @@ function main() {
     ],
     clientNames: {},
     upstreams: ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'],
+    upstreamAliases: {},
     bootstrapDns: [
       { upstream: 'https://1.1.1.1/dns-query' },
       { upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8', '8.8.4.4'] },

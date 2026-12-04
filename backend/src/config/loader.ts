@@ -15,6 +15,7 @@ const defaultConfig: CustomConfig = {
   groups: [],
   clientNames: {},
   upstreams: [],
+  upstreamAliases: {},
   bootstrapDns: [],
   dnsRecords: [],
 }

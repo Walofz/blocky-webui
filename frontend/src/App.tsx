@@ -10,6 +10,7 @@ const Groups = lazy(() => import('./pages/Groups'))
 const CustomDNS = lazy(() => import('./pages/CustomDNS'))
 const ListFiles = lazy(() => import('./pages/ListFiles'))
 const Logs = lazy(() => import('./pages/Logs'))
+const UpstreamSettings = lazy(() => import('./pages/UpstreamSettings'))
 const Reports = lazy(() => import('./pages/Reports'))
 
 function RouteFallback() {
@@ -34,6 +35,7 @@ export default function App() {
                 <Route path="dns" element={<CustomDNS />} />
                 <Route path="list-files" element={<ListFiles />} />
                 <Route path="logs" element={<Logs />} />
+                <Route path="upstreams" element={<UpstreamSettings />} />
                 <Route path="reports" element={<Reports />} />
               </Route>
             </Routes>

@@ -5,7 +5,19 @@ import Logs from './Logs'
 import { logsApi } from '../api/client'
 
 vi.mock('../hooks/useLogStream', () => ({
-  useLogStream: () => ({ logs: [], connected: true, clear: vi.fn() }),
+  useLogStream: () => ({
+    logs: [{
+      id: 'live-upstream',
+      timestamp: new Date().toISOString(),
+      clientIP: '192.168.1.10',
+      domain: 'example.com',
+      upstream: 'https://cloudflare-dns.com/dns-query',
+      status: 'RESOLVED',
+      action: 'allow' as const,
+    }],
+    connected: true,
+    clear: vi.fn(),
+  }),
 }))
 
 vi.mock('../api/client', () => ({
@@ -41,8 +53,11 @@ beforeEach(() => {
     const offset = params?.offset ?? 0
     return createLogs(offset, offset === 0 ? 201 : 1)
   })
-  vi.mocked(logsApi.getUpstreamConfig).mockResolvedValue({ upstreams: [], bootstrapDns: [] })
-  vi.mocked(logsApi.saveUpstreams).mockResolvedValue({ upstreams: [], bootstrapDns: [] })
+  vi.mocked(logsApi.getUpstreamConfig).mockResolvedValue({
+    upstreams: ['https://cloudflare-dns.com/dns-query'],
+    upstreamAliases: { 'https://cloudflare-dns.com/dns-query': 'Family DNS' },
+    bootstrapDns: [],
+  })
 })
 
 afterEach(() => {
@@ -51,6 +66,13 @@ afterEach(() => {
 })
 
 describe('Logs history pagination', () => {
+  it('shows the configured alias instead of a long upstream URL', async () => {
+    render(<Logs />)
+
+    const alias = await screen.findByText('Family DNS')
+    expect(alias.closest('td')).toHaveAttribute('title', 'https://cloudflare-dns.com/dns-query')
+  })
+
   it('shows 200 rows per page and navigates to the next page', async () => {
     render(<Logs />)
     fireEvent.click(screen.getByRole('button', { name: 'History' }))
@@ -69,51 +91,5 @@ describe('Logs history pagination', () => {
     expect(screen.getByText('domain-200.test')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
-  })
-})
-
-describe('Upstream configuration', () => {
-  it('adds plain bootstrap DNS IPs entered without an upstream', async () => {
-    render(<Logs />)
-
-    fireEvent.change(screen.getByPlaceholderText('Bootstrap IPs, comma-separated (for hostname DoH/DoT)'), {
-      target: { value: '1.1.1.1, 8.8.8.8' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Add bootstrap DNS' }))
-
-    expect(screen.getAllByText('1.1.1.1')).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Remove bootstrap DNS 1' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove bootstrap DNS 2' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Save Upstreams' }))
-
-    await waitFor(() => {
-      expect(logsApi.saveUpstreams).toHaveBeenCalledWith([], [
-        { upstream: '1.1.1.1' },
-        { upstream: '8.8.8.8' },
-      ])
-    })
-  })
-
-  it('saves DoH upstreams and bootstrap DNS settings together', async () => {
-    render(<Logs />)
-
-    const dohPreset = screen.getByRole('button', { name: 'cloudflare-dns.com (DoH)' })
-    expect(dohPreset).toHaveAttribute('title', 'https://cloudflare-dns.com/dns-query')
-    fireEvent.click(dohPreset)
-    fireEvent.change(screen.getByPlaceholderText('Bootstrap upstream, e.g. https://1.1.1.1/dns-query'), {
-      target: { value: 'tcp-tls:dns.google:853' },
-    })
-    fireEvent.change(screen.getByPlaceholderText('Bootstrap IPs, comma-separated (for hostname DoH/DoT)'), {
-      target: { value: '8.8.8.8, 8.8.4.4' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Add bootstrap DNS' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save Upstreams' }))
-
-    await waitFor(() => {
-      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
-        ['https://cloudflare-dns.com/dns-query'],
-        [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8', '8.8.4.4'] }],
-      )
-    })
   })
 })

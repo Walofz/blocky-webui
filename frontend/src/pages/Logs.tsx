@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Wifi, WifiOff, Eraser, ShieldCheck, ShieldOff } from 'lucide-react'
 import clsx from 'clsx'
 import { useLogStream } from '../hooks/useLogStream'
-import { adsProfilesApi, dnsApi, logsApi, AdsProfile, BootstrapDnsEntry, LogEntry, UpstreamHealth } from '../api/client'
+import { adsProfilesApi, dnsApi, logsApi, AdsProfile, LogEntry, UpstreamAliases } from '../api/client'
 
 interface Filters {
   domain: string
@@ -11,7 +11,8 @@ interface Filters {
   recordType: string
 }
 
-function formatUpstreamLabel(upstream: string): string {
+function formatUpstreamLabel(upstream: string, aliases: UpstreamAliases): string {
+  if (aliases[upstream]?.trim()) return aliases[upstream].trim()
   if (/^https:\/\//i.test(upstream)) {
     try {
       return `${new URL(upstream).hostname} (DoH)`
@@ -32,29 +33,11 @@ export default function Logs() {
   const [staticHasNext, setStaticHasNext] = useState(false)
   const [historyPage, setHistoryPage] = useState(0)
   const [loadingStatic, setLoadingStatic] = useState(false)
-  const [upstreams, setUpstreams] = useState<string[]>([])
-  const [customUpstream, setCustomUpstream] = useState('')
-  const [bootstrapDns, setBootstrapDns] = useState<BootstrapDnsEntry[]>([])
-  const [bootstrapUpstream, setBootstrapUpstream] = useState('')
-  const [bootstrapIps, setBootstrapIps] = useState('')
-  const [bootstrapResolvFile, setBootstrapResolvFile] = useState('')
-  const [savingUpstreams, setSavingUpstreams] = useState(false)
-  const [upstreamHealth, setUpstreamHealth] = useState<UpstreamHealth[]>([])
-  const [checkingUpstreams, setCheckingUpstreams] = useState(false)
+  const [upstreamAliases, setUpstreamAliases] = useState<UpstreamAliases>({})
   const [clearingLogs, setClearingLogs] = useState(false)
   const [profiles, setProfiles] = useState<AdsProfile[]>([])
   const [allowlistProfile, setAllowlistProfile] = useState('')
   const [allowingDomain, setAllowingDomain] = useState<string | null>(null)
-
-  const UPSTREAM_PRESETS = [
-    '1.1.1.1',
-    '8.8.8.8',
-    '9.9.9.9',
-    '208.67.222.222',
-    '94.140.14.14',
-    'https://cloudflare-dns.com/dns-query',
-    'tcp-tls:1.1.1.1:853',
-  ]
 
   const { logs: streamLogs, connected, clear } = useLogStream(
     liveMode ? filters : { domain: '', clientIP: '', status: '', recordType: '' }
@@ -84,8 +67,7 @@ export default function Logs() {
 
   useEffect(() => {
     logsApi.getUpstreamConfig().then((config) => {
-      setUpstreams(config.upstreams)
-      setBootstrapDns(config.bootstrapDns)
+      setUpstreamAliases(config.upstreamAliases)
     }).catch(() => undefined)
   }, [])
 
@@ -101,75 +83,6 @@ export default function Logs() {
   const setFilter = (key: keyof Filters, val: string) => {
     setHistoryPage(0)
     setFilters((f) => ({ ...f, [key]: val }))
-  }
-
-  const togglePreset = (ip: string) => {
-    setUpstreams((prev) => {
-      if (prev.includes(ip)) return prev.filter((v) => v !== ip)
-      if (prev.length >= 5) return prev
-      return [...prev, ip]
-    })
-  }
-
-  const addCustomUpstream = () => {
-    const next = customUpstream.trim()
-    if (!next) return
-    setUpstreams((prev) => {
-      if (prev.includes(next) || prev.length >= 5) return prev
-      return [...prev, next]
-    })
-    setCustomUpstream('')
-  }
-
-  const addBootstrapDns = () => {
-    const upstream = bootstrapUpstream.trim()
-    const resolvFile = bootstrapResolvFile.trim()
-    const ips = bootstrapIps.split(',').map((ip) => ip.trim()).filter(Boolean)
-    if ((upstream && resolvFile) || bootstrapDns.length >= 5) return
-
-    if (!upstream && !resolvFile && ips.length > 0) {
-      const availableSlots = 5 - bootstrapDns.length
-      setBootstrapDns((prev) => [...prev, ...ips.slice(0, availableSlots).map((ip) => ({ upstream: ip }))])
-      setBootstrapIps(ips.length > availableSlots ? ips.slice(availableSlots).join(', ') : '')
-      return
-    }
-    if (!upstream && !resolvFile) return
-
-    const entry: BootstrapDnsEntry = resolvFile
-      ? { resolvFile }
-      : {
-          upstream,
-          ...(ips.length > 0 ? { ips } : {}),
-        }
-    setBootstrapDns((prev) => [...prev, entry])
-    setBootstrapUpstream('')
-    setBootstrapIps('')
-    setBootstrapResolvFile('')
-  }
-
-  const saveUpstreams = async () => {
-    try {
-      setSavingUpstreams(true)
-      const saved = await logsApi.saveUpstreams(upstreams, bootstrapDns)
-      setUpstreams(saved.upstreams)
-      setBootstrapDns(saved.bootstrapDns)
-      alert('Saved upstreams')
-    } catch {
-      alert('Save upstreams failed')
-    } finally {
-      setSavingUpstreams(false)
-    }
-  }
-
-  const checkUpstreamHealth = async () => {
-    try {
-      setCheckingUpstreams(true)
-      setUpstreamHealth(await logsApi.checkUpstreamHealth())
-    } catch {
-      alert('Upstream health check failed')
-    } finally {
-      setCheckingUpstreams(false)
-    }
   }
 
   const clearBackendLogs = async (clearFiles: boolean) => {
@@ -251,120 +164,6 @@ export default function Logs() {
             </button>
           )}
         </div>
-      </div>
-
-      {/* Filters */}
-      <div className="mb-4 rounded-lg border border-gray-200 bg-white p-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
-          <h2 className="text-sm font-semibold text-gray-700">Upstreams ({upstreams.length}/5)</h2>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <button className="btn-secondary w-full justify-center sm:w-auto" onClick={checkUpstreamHealth} disabled={checkingUpstreams || upstreams.length === 0}>
-              {checkingUpstreams ? 'Checking…' : 'Check health'}
-            </button>
-            <button className="btn btn-primary w-full sm:w-auto justify-center" onClick={saveUpstreams} disabled={savingUpstreams || upstreams.length > 5}>
-              {savingUpstreams ? 'Saving…' : 'Save Upstreams'}
-            </button>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2 mb-3">
-          {UPSTREAM_PRESETS.map((ip) => (
-            <button
-              key={ip}
-              className={clsx('btn btn-secondary text-xs', upstreams.includes(ip) && 'ring-2 ring-primary-500')}
-              onClick={() => togglePreset(ip)}
-              type="button"
-              title={ip}
-            >
-              {formatUpstreamLabel(ip)}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <input
-            className="input text-sm"
-            placeholder="Custom upstream e.g. tcp+udp:1.1.1.1"
-            value={customUpstream}
-            onChange={(e) => setCustomUpstream(e.target.value)}
-          />
-          <button className="btn btn-secondary w-full sm:w-auto justify-center" type="button" onClick={addCustomUpstream} disabled={upstreams.length >= 5}>
-            Add
-          </button>
-        </div>
-        {upstreams.length > 0 && (
-          <div className="flex flex-wrap gap-2 mt-2">
-            {upstreams.map((item) => (
-              <button key={item} className="badge-blue" title={item} onClick={() => setUpstreams((prev) => prev.filter((v) => v !== item))}>
-                {formatUpstreamLabel(item)} ×
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="mt-4 border-t border-gray-200 pt-3">
-          <h3 className="text-sm font-semibold text-gray-700">Bootstrap DNS ({bootstrapDns.length}/5)</h3>
-          <p className="mt-1 text-xs text-gray-500">Used to resolve hostname-based DoH/DoT upstreams.</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            <input
-              className="input text-sm"
-              placeholder="Bootstrap upstream, e.g. https://1.1.1.1/dns-query"
-              value={bootstrapUpstream}
-              onChange={(event) => setBootstrapUpstream(event.target.value)}
-              disabled={Boolean(bootstrapResolvFile)}
-            />
-            <input
-              className="input text-sm"
-              placeholder="Bootstrap IPs, comma-separated (for hostname DoH/DoT)"
-              value={bootstrapIps}
-              onChange={(event) => setBootstrapIps(event.target.value)}
-              disabled={Boolean(bootstrapResolvFile)}
-            />
-            <input
-              className="input text-sm"
-              placeholder="resolvFile path (alternative to upstream)"
-              value={bootstrapResolvFile}
-              onChange={(event) => setBootstrapResolvFile(event.target.value)}
-              disabled={Boolean(bootstrapUpstream)}
-            />
-            <button
-              className="btn btn-secondary w-full justify-center sm:w-auto"
-              type="button"
-              onClick={addBootstrapDns}
-              disabled={bootstrapDns.length >= 5 || (!bootstrapUpstream.trim() && !bootstrapResolvFile.trim() && !bootstrapIps.trim())}
-            >
-              Add bootstrap DNS
-            </button>
-          </div>
-          {bootstrapDns.length > 0 && (
-            <ul className="mt-2 divide-y divide-gray-100 text-sm dark:divide-gray-700">
-              {bootstrapDns.map((entry, index) => (
-                <li key={`${entry.upstream ?? entry.resolvFile}-${index}`} className="flex items-center justify-between gap-2 py-2">
-                  <span className="min-w-0 break-all font-mono">
-                    {entry.resolvFile ?? `${entry.upstream}${entry.ips?.length ? ` · ${entry.ips.join(', ')}` : ''}`}
-                  </span>
-                  <button
-                    className="btn-secondary shrink-0"
-                    type="button"
-                    aria-label={`Remove bootstrap DNS ${index + 1}`}
-                    onClick={() => setBootstrapDns((prev) => prev.filter((_, itemIndex) => itemIndex !== index))}
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {upstreamHealth.length > 0 && (
-          <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-700">
-            {upstreamHealth.map((result) => (
-              <li key={result.upstream} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="font-mono" title={result.upstream}>{formatUpstreamLabel(result.upstream)}</span>
-                <span className={result.ok ? 'text-green-600' : 'text-red-600'}>
-                  {result.ok ? `Healthy · ${result.latencyMs} ms` : `Unreachable · ${result.detail}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
 
       {/* Filters */}
@@ -455,7 +254,7 @@ export default function Logs() {
                   </td>
                   <td className="px-3 py-1.5 font-mono">{log.domain}</td>
                   <td className="px-3 py-1.5 font-mono text-gray-500" title={log.upstream}>
-                    <span className="block max-w-32 truncate">{log.upstream ? formatUpstreamLabel(log.upstream) : '—'}</span>
+                    <span className="block max-w-32 truncate">{log.upstream ? formatUpstreamLabel(log.upstream, upstreamAliases) : '—'}</span>
                   </td>
                   <td className="px-3 py-1.5 font-mono text-gray-500">{log.resolvedIP ?? '—'}</td>
                   <td className="px-3 py-1.5">

@@ -76,6 +76,11 @@ export const UpstreamSchema = z
   .max(5, 'Upstream can have at most 5 entries')
   .transform((items) => Array.from(new Set(items)))
 
+export const UpstreamAliasesSchema = z.record(
+  z.string().trim().min(1),
+  z.string().trim().min(1, 'Alias is required').max(40, 'Alias must be 40 characters or fewer'),
+)
+
 export const BootstrapDnsEntrySchema = z.object({
   upstream: UpstreamEntrySchema.optional(),
   ips: z.array(z.string().ip()).optional(),
@@ -165,6 +170,7 @@ export const CustomConfigSchema = z.object({
   groups: z.array(GroupSchema).default([]),
   clientNames: z.record(z.string().trim().min(1)).default({}),
   upstreams: UpstreamSchema.default([]),
+  upstreamAliases: UpstreamAliasesSchema.default({}),
   bootstrapDns: BootstrapDnsSchema.default([]),
   dnsRecords: z.array(DnsRecordSchema).default([]),
 })
