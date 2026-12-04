@@ -8,7 +8,7 @@ import { BootstrapDnsSchema, CustomConfig, ListUpdateScheduleSchema, UpstreamSch
 
 function main() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'blocky-generate-'))
-  fs.writeFileSync(path.join(tempDir, 'config.yaml'), 'blocking:\n  blockType: nxDomain\n', 'utf8')
+  fs.writeFileSync(path.join(tempDir, 'config.yaml'), 'blocking:\n  blockType: nxDomain\nstatistics:\n  enable: true\n', 'utf8')
 
   assert.deepStrictEqual(UpstreamSchema.parse([
     'https://dns.google/dns-query',
@@ -51,6 +51,7 @@ function main() {
     clientNames: {},
     upstreams: ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'],
     upstreamAliases: {},
+    statisticsEnabled: false,
     bootstrapDns: [
       { upstream: 'https://1.1.1.1/dns-query' },
       { upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8', '8.8.4.4'] },
@@ -70,6 +71,7 @@ function main() {
     }
     upstreams?: { groups?: Record<string, string[]> }
     bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
+    statistics?: { enable?: boolean }
   }
 
   assert(generated.blocking.denylists?.['ads-basic'], 'ads-basic should be generated under denylists')
@@ -79,6 +81,13 @@ function main() {
   assert.strictEqual(generated.blocking.allowlists?.['allow-pr'][0], 'pornhub.com\npornhub.org\n')
   assert.deepStrictEqual(generated.upstreams?.groups?.default, ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
   assert.deepStrictEqual(generated.bootstrapDns, custom.bootstrapDns)
+  assert.strictEqual(generated.statistics?.enable, false, 'custom statistics toggle should override static config')
+
+  const inheritedPath = generateBlockyConfig({ ...custom, statisticsEnabled: undefined }, tempDir)
+  const inherited = yaml.load(fs.readFileSync(inheritedPath, 'utf8').replace(/^#.*\n/gm, '')) as {
+    statistics?: { enable?: boolean }
+  }
+  assert.strictEqual(inherited.statistics?.enable, true, 'unset statistics override should preserve static config')
 
   fs.rmSync(tempDir, { recursive: true, force: true })
   console.log('generateService smoke test: ALL PASSED')

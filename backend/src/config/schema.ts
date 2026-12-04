@@ -179,6 +179,7 @@ export const CustomConfigSchema = z.object({
   upstreams: UpstreamSchema.default([]),
   upstreamAliases: UpstreamAliasesSchema.default({}),
   bootstrapDns: BootstrapDnsSchema.default([]),
+  statisticsEnabled: z.boolean().optional(),
   listUpdateSchedule: ListUpdateScheduleSchema,
   dnsRecords: z.array(DnsRecordSchema).default([]),
 })

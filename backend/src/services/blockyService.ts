@@ -80,6 +80,46 @@ export async function refreshBlockyLists(): Promise<{ ok: boolean; message: stri
   }
 }
 
+export interface BlockyListCounts {
+  available: boolean
+  message?: string
+  lists: {
+    denylist: Record<string, number>
+    allowlist: Record<string, number>
+  }
+}
+
+export async function getBlockyListCounts(): Promise<BlockyListCounts> {
+  const emptyLists = { denylist: {}, allowlist: {} }
+  if (!process.env.BLOCKY_URL) {
+    return { available: false, message: 'BLOCKY_URL is not configured', lists: emptyLists }
+  }
+
+  try {
+    const response = await axios.get<{ lists?: Partial<BlockyListCounts['lists']> }>(`${BLOCKY_URL}/api/stats`, { timeout: 5000 })
+    if (!response.data?.lists) {
+      return { available: false, message: 'Blocky did not return list count data', lists: emptyLists }
+    }
+    return {
+      available: true,
+      lists: {
+        denylist: response.data.lists.denylist ?? {},
+        allowlist: response.data.lists.allowlist ?? {},
+      },
+    }
+  } catch (err: unknown) {
+    if (axios.isAxiosError(err) && err.response?.status === 503) {
+      return {
+        available: false,
+        message: 'Blocky statistics are disabled. Set statistics.enable: true in config/config.yaml and restart Blocky.',
+        lists: emptyLists,
+      }
+    }
+    const message = err instanceof Error ? err.message : String(err)
+    return { available: false, message: `Unable to read list counts from Blocky: ${message}`, lists: emptyLists }
+  }
+}
+
 export async function getBlockyStatus(): Promise<{
   up: boolean
   lastReloadAt: string | null

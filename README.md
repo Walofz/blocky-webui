@@ -211,6 +211,8 @@ CONFIG_DIR=/etc/blocky npm run dev
 
 Open **List Updates** from the sidebar to refresh Blocky's downloaded blocklists immediately or configure an automatic cron schedule. Schedules are saved in `custom.yaml` and restored when the backend starts. Cron expressions use five fields (`minute hour day-of-month month day-of-week`) in the backend server's local timezone; for example, `0 3 * * *` runs daily at 03:00 and `0 */6 * * *` runs every six hours. Scheduling is disabled by default. Set `BLOCKY_URL` to the Blocky HTTP API for manual and scheduled refreshes to work.
 
+The page can show parsed denylist and allowlist entry counts per profile through Blocky's `/api/stats`. Enable **Blocky statistics** from the same page to apply this setting. Statistics include aggregate DNS query and client data, so they are opt-in. The setting is stored in `custom.yaml` and applied through the Blocky reload/restart flow.
+
 ### Upstream DNS (DoH / DoT)
 
 Configure upstream resolvers on the dedicated **Upstream DNS** page in the sidebar. Add up to five resolvers, set a custom alias for each one, and select **Save settings** to update `custom.yaml`, regenerate `config.generated.yaml`, and apply the change through the configured Blocky reload/restart flow. The alias is shown in query logs instead of the full resolver URL; hover over it to see the endpoint.

@@ -57,6 +57,7 @@ function main() {
     ],
     upstreams: ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'],
     bootstrapDns: [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8'] }],
+    statisticsEnabled: true,
     dnsRecords: [],
   }
 
@@ -64,6 +65,7 @@ function main() {
     blocking: {
       blockType: 'nxDomain',
     },
+    statistics: { enable: false },
   }
 
   fs.writeFileSync(path.join(tempDir, 'custom.yaml'), yaml.dump(custom), 'utf8')
@@ -87,6 +89,7 @@ function main() {
     }
     upstreams?: { groups?: Record<string, string[]> }
     bootstrapDns?: Array<{ upstream?: string; ips?: string[] }>
+    statistics?: { enable?: boolean }
   }
 
   const allowEntries = generated.blocking?.allowlists?.['allow-pr'] ?? []
@@ -107,6 +110,7 @@ function main() {
   assert(!subnetEntries.some((identifier) => identifier.includes('/') && ipv4InCidr('192.168.20.240', identifier)), 'split CIDRs must not include the exception IP')
   assert.deepStrictEqual(generated.upstreams?.groups?.default, ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
   assert.deepStrictEqual(generated.bootstrapDns, [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8'] }])
+  assert.strictEqual(generated.statistics?.enable, true)
 
   fs.rmSync(tempDir, { recursive: true, force: true })
   console.log('generate-blocky-config smoke test: ALL PASSED')

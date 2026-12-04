@@ -7,6 +7,9 @@ import { listUpdatesApi, ListUpdateStatus } from '../api/client'
 vi.mock('../api/client', () => ({
   listUpdatesApi: {
     getStatus: vi.fn(),
+    getCounts: vi.fn(),
+    getStatisticsSettings: vi.fn(),
+    setStatisticsEnabled: vi.fn(),
     saveSchedule: vi.fn(),
     refreshNow: vi.fn(),
   },
@@ -22,6 +25,19 @@ const initialStatus: ListUpdateStatus = {
 
 beforeEach(() => {
   vi.mocked(listUpdatesApi.getStatus).mockResolvedValue(initialStatus)
+  vi.mocked(listUpdatesApi.getCounts).mockResolvedValue({
+    available: true,
+    lists: {
+      denylist: { ads: 12345, tracking: 5000 },
+      allowlist: { ads: 30 },
+    },
+  })
+  vi.mocked(listUpdatesApi.getStatisticsSettings).mockResolvedValue({ enabled: false, managed: false })
+  vi.mocked(listUpdatesApi.setStatisticsEnabled).mockImplementation(async (enabled) => ({
+    enabled,
+    managed: true,
+    reload: { ok: true, message: `Blocky restarted with statistics ${enabled ? 'enabled' : 'disabled'}` },
+  }))
   vi.mocked(listUpdatesApi.saveSchedule).mockImplementation(async (schedule) => ({ ...initialStatus, schedule }))
   vi.mocked(listUpdatesApi.refreshNow).mockResolvedValue({
     ...initialStatus,
@@ -39,6 +55,54 @@ afterEach(() => {
 })
 
 describe('List Updates', () => {
+  it('shows parsed blocklist and allowlist entry counts per profile', async () => {
+    render(<ListUpdates />)
+
+    expect(await screen.findByText('12,345')).toBeInTheDocument()
+    expect(screen.getByText('30')).toBeInTheDocument()
+    expect(screen.getByText('12,375')).toBeInTheDocument()
+    expect(screen.getAllByText('5,000')).toHaveLength(2)
+  })
+
+  it('explains that Blocky statistics must be enabled when counts are unavailable', async () => {
+    vi.mocked(listUpdatesApi.getCounts).mockResolvedValue({
+      available: false,
+      message: 'Blocky statistics are disabled. Set statistics.enable: true in config/config.yaml and restart Blocky.',
+      lists: { denylist: {}, allowlist: {} },
+    })
+    render(<ListUpdates />)
+
+    expect(await screen.findByRole('status')).toHaveTextContent('statistics.enable: true')
+  })
+
+  it('lets the user enable Blocky statistics and applies the setting', async () => {
+    render(<ListUpdates />)
+
+    const toggle = await screen.findByRole('checkbox', { name: 'Enable Blocky statistics' })
+    fireEvent.click(toggle)
+
+    await waitFor(() => {
+      expect(listUpdatesApi.setStatisticsEnabled).toHaveBeenCalledWith(true)
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent('Blocky restarted with statistics enabled')
+    expect(toggle).toBeChecked()
+  })
+
+  it('lets the user disable Blocky statistics', async () => {
+    vi.mocked(listUpdatesApi.getStatisticsSettings).mockResolvedValue({ enabled: true, managed: true })
+    render(<ListUpdates />)
+
+    const toggle = await screen.findByRole('checkbox', { name: 'Enable Blocky statistics' })
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+
+    await waitFor(() => {
+      expect(listUpdatesApi.setStatisticsEnabled).toHaveBeenCalledWith(false)
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent('Blocky restarted with statistics disabled')
+    expect(toggle).not.toBeChecked()
+  })
+
   it('saves an enabled cron schedule', async () => {
     render(<ListUpdates />)
 

@@ -188,6 +188,23 @@ export interface ListUpdateStatus {
   nextRunAt: string | null
 }
 
+export interface ListGroupCounts {
+  denylist: Record<string, number>
+  allowlist: Record<string, number>
+}
+
+export interface ListCountsResponse {
+  available: boolean
+  message?: string
+  lists: ListGroupCounts
+}
+
+export interface ListStatisticsSettings {
+  enabled: boolean
+  managed: boolean
+  reload?: { ok: boolean; message: string }
+}
+
 // ─── Ads Profiles ─────────────────────────────────────────────────────────────
 
 export const adsProfilesApi = {
@@ -277,6 +294,10 @@ export const listFilesApi = {
 
 export const listUpdatesApi = {
   getStatus: () => api.get<ListUpdateStatus>('/list-updates/schedule').then((r) => r.data),
+  getCounts: () => api.get<ListCountsResponse>('/list-updates/counts').then((r) => r.data),
+  getStatisticsSettings: () => api.get<ListStatisticsSettings>('/list-updates/statistics').then((r) => r.data),
+  setStatisticsEnabled: (enabled: boolean) =>
+    api.put<ListStatisticsSettings>('/list-updates/statistics', { enabled }).then((r) => r.data),
   saveSchedule: (schedule: ListUpdateSchedule) =>
     api.put<ListUpdateStatus>('/list-updates/schedule', { schedule }).then((r) => r.data),
   refreshNow: () => api.post<ListUpdateStatus & { ok: boolean; message: string; refreshedAt: string }>('/list-updates/refresh').then((r) => r.data),

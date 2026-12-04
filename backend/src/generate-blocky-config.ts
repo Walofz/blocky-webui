@@ -27,6 +27,7 @@ interface CustomConfig {
   groups: Array<{ name: string; adsProfiles?: string[]; adsProfile?: string; clients: string[] }>
   upstreams?: string[]
   bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
+  statisticsEnabled?: boolean
   dnsRecords: Array<
     | { type: 'A'; domain: string; address: string }
     | { type: 'AAAA'; domain: string; address: string }
@@ -50,6 +51,7 @@ interface BlockyConfig {
     groups?: Record<string, string[]>
   }
   bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
+  statistics?: Record<string, unknown>
   [key: string]: unknown
 }
 
@@ -230,6 +232,9 @@ function main() {
         }
       : {}),
     ...(custom.bootstrapDns && custom.bootstrapDns.length > 0 ? { bootstrapDns: custom.bootstrapDns } : {}),
+    ...(custom.statisticsEnabled !== undefined
+      ? { statistics: { ...(base.statistics ?? {}), enable: custom.statisticsEnabled } }
+      : {}),
   }
 
   // ─── Write atomically ─────────────────────────────────────────────────────
