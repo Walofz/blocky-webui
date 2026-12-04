@@ -97,6 +97,20 @@ function extractStatus(reason: string): string {
   return match?.[1] ?? 'UNKNOWN'
 }
 
+function extractUpstream(reason: string): string | undefined {
+  if (extractStatus(reason) !== 'RESOLVED') return undefined
+
+  const match = reason.match(/\((?:upstream\s+)?([^()\s]+)\)/i)
+  const value = match?.[1]
+  if (!value) return undefined
+
+  const plainDnsMatch = /^(?:(?:tcp\+udp|udp|tcp):)?((?:\d{1,3}\.){3}\d{1,3}|[a-f0-9:]+)(?::\d{1,5})?$/i.exec(value)
+  if (plainDnsMatch) return plainDnsMatch[1]
+  if (/^(?:https:\/\/|tcp-tls:|quic:)/i.test(value)) return value
+
+  return undefined
+}
+
 function extractTypeToken(value: string): string | undefined {
   const token = value.trim().match(/^([A-Z0-9]+)\s*\(/i)?.[1]
   return token ? token.toUpperCase() : undefined
@@ -151,7 +165,6 @@ export function parseBlockyCsvLine(line: string): Omit<LogEntry, 'id'> | null {
   const status = extractStatus(reason)
   const blocked = status === 'BLOCKED'
   const recordType = extractRecordType(question, answer, payload)
-  const upstreamMatch = reason.match(/\((?:tcp\+udp:)?((?:\d{1,3}\.){3}\d{1,3}|[a-f0-9:]+)\)/i)
 
   let resolvedIP: string | undefined
   const answerMatch = answer.match(/\(([^)]+)\)/)
@@ -167,7 +180,7 @@ export function parseBlockyCsvLine(line: string): Omit<LogEntry, 'id'> | null {
     timestamp: hasTimestamp && !isNaN(timestamp.getTime()) ? timestamp.toISOString() : new Date().toISOString(),
     clientIP: clientIP || 'unknown',
     domain,
-    upstream: upstreamMatch ? upstreamMatch[1] : undefined,
+    upstream: extractUpstream(reason),
     resolvedIP,
     status,
     recordType,

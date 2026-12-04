@@ -48,7 +48,22 @@ async function main() {
   assert.strictEqual(allowed!.recordType, 'AAAA')
   assert.strictEqual(allowed!.action, 'allow')
   assert.strictEqual(allowed!.domain, 'github.com')
+  assert.strictEqual(allowed!.upstream, '8.8.8.8')
   assert.strictEqual(allowed!.resolvedIP, '2606::1')
+
+  const dohUpstream = parseBlockyCsvLine(
+    ['2026-07-29 13:00:03', '10.0.0.9', '', '18', 'RESOLVED (upstream https://cloudflare-dns.com/dns-query)', 'A (example.com.)', '203.0.113.1', 'NOERROR'].join('\t'),
+  )
+  assert(dohUpstream, 'DoH upstream line should parse')
+  assert.strictEqual(dohUpstream!.upstream, 'https://cloudflare-dns.com/dns-query')
+  assert.strictEqual(dohUpstream!.resolvedIP, '203.0.113.1')
+
+  const dotUpstream = parseBlockyCsvLine(
+    ['2026-07-29 13:00:04', '10.0.0.10', '', '21', 'RESOLVED (upstream tcp-tls:dns.google:853)', 'AAAA (example.net.)', '2001:db8::1', 'NOERROR'].join('\t'),
+  )
+  assert(dotUpstream, 'DoT upstream line should parse')
+  assert.strictEqual(dotUpstream!.upstream, 'tcp-tls:dns.google:853')
+  assert.strictEqual(dotUpstream!.resolvedIP, '2001:db8::1')
 
   const modernOrder = parseBlockyCsvLine(
     ['2026-07-29 13:00:02', '10.0.0.8', 'group=allow-pr;client=phone', 'BLOCKED (allow-pr)', '0.0.0.0', 'A (pornhub.com.)', '7'].join('\t'),

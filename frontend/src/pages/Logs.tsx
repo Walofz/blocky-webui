@@ -11,6 +11,20 @@ interface Filters {
   recordType: string
 }
 
+function formatUpstreamLabel(upstream: string): string {
+  if (/^https:\/\//i.test(upstream)) {
+    try {
+      return `${new URL(upstream).hostname} (DoH)`
+    } catch {
+      return upstream
+    }
+  }
+
+  const dot = /^tcp-tls:(\[[^\]]+\]|[^:]+)(?::\d+)?$/i.exec(upstream)
+  if (dot) return `${dot[1].replace(/^\[|\]$/g, '')} (DoT)`
+  return upstream
+}
+
 export default function Logs() {
   const [filters, setFilters] = useState<Filters>({ domain: '', clientIP: '', status: '', recordType: '' })
   const [liveMode, setLiveMode] = useState(true)
@@ -110,15 +124,22 @@ export default function Logs() {
   const addBootstrapDns = () => {
     const upstream = bootstrapUpstream.trim()
     const resolvFile = bootstrapResolvFile.trim()
-    if ((!upstream && !resolvFile) || (upstream && resolvFile) || bootstrapDns.length >= 5) return
+    const ips = bootstrapIps.split(',').map((ip) => ip.trim()).filter(Boolean)
+    if ((upstream && resolvFile) || bootstrapDns.length >= 5) return
+
+    if (!upstream && !resolvFile && ips.length > 0) {
+      const availableSlots = 5 - bootstrapDns.length
+      setBootstrapDns((prev) => [...prev, ...ips.slice(0, availableSlots).map((ip) => ({ upstream: ip }))])
+      setBootstrapIps(ips.length > availableSlots ? ips.slice(availableSlots).join(', ') : '')
+      return
+    }
+    if (!upstream && !resolvFile) return
 
     const entry: BootstrapDnsEntry = resolvFile
       ? { resolvFile }
       : {
           upstream,
-          ...(bootstrapIps.trim()
-            ? { ips: bootstrapIps.split(',').map((ip) => ip.trim()).filter(Boolean) }
-            : {}),
+          ...(ips.length > 0 ? { ips } : {}),
         }
     setBootstrapDns((prev) => [...prev, entry])
     setBootstrapUpstream('')
@@ -252,8 +273,9 @@ export default function Logs() {
               className={clsx('btn btn-secondary text-xs', upstreams.includes(ip) && 'ring-2 ring-primary-500')}
               onClick={() => togglePreset(ip)}
               type="button"
+              title={ip}
             >
-              {ip}
+              {formatUpstreamLabel(ip)}
             </button>
           ))}
         </div>
@@ -271,8 +293,8 @@ export default function Logs() {
         {upstreams.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-2">
             {upstreams.map((item) => (
-              <button key={item} className="badge-blue" onClick={() => setUpstreams((prev) => prev.filter((v) => v !== item))}>
-                {item} ×
+              <button key={item} className="badge-blue" title={item} onClick={() => setUpstreams((prev) => prev.filter((v) => v !== item))}>
+                {formatUpstreamLabel(item)} ×
               </button>
             ))}
           </div>
@@ -306,7 +328,7 @@ export default function Logs() {
               className="btn btn-secondary w-full justify-center sm:w-auto"
               type="button"
               onClick={addBootstrapDns}
-              disabled={bootstrapDns.length >= 5 || (!bootstrapUpstream.trim() && !bootstrapResolvFile.trim())}
+              disabled={bootstrapDns.length >= 5 || (!bootstrapUpstream.trim() && !bootstrapResolvFile.trim() && !bootstrapIps.trim())}
             >
               Add bootstrap DNS
             </button>
@@ -335,7 +357,7 @@ export default function Logs() {
           <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-700">
             {upstreamHealth.map((result) => (
               <li key={result.upstream} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
-                <span className="font-mono">{result.upstream}</span>
+                <span className="font-mono" title={result.upstream}>{formatUpstreamLabel(result.upstream)}</span>
                 <span className={result.ok ? 'text-green-600' : 'text-red-600'}>
                   {result.ok ? `Healthy · ${result.latencyMs} ms` : `Unreachable · ${result.detail}`}
                 </span>
@@ -432,7 +454,9 @@ export default function Logs() {
                     {log.clientName ?? <span className="font-mono">{log.clientIP}</span>}
                   </td>
                   <td className="px-3 py-1.5 font-mono">{log.domain}</td>
-                  <td className="px-3 py-1.5 font-mono text-gray-500">{log.upstream ?? '—'}</td>
+                  <td className="px-3 py-1.5 font-mono text-gray-500" title={log.upstream}>
+                    <span className="block max-w-32 truncate">{log.upstream ? formatUpstreamLabel(log.upstream) : '—'}</span>
+                  </td>
                   <td className="px-3 py-1.5 font-mono text-gray-500">{log.resolvedIP ?? '—'}</td>
                   <td className="px-3 py-1.5">
                     {log.status === 'BLOCKED' ? (

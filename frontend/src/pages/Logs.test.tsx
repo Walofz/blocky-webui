@@ -73,10 +73,33 @@ describe('Logs history pagination', () => {
 })
 
 describe('Upstream configuration', () => {
+  it('adds plain bootstrap DNS IPs entered without an upstream', async () => {
+    render(<Logs />)
+
+    fireEvent.change(screen.getByPlaceholderText('Bootstrap IPs, comma-separated (for hostname DoH/DoT)'), {
+      target: { value: '1.1.1.1, 8.8.8.8' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add bootstrap DNS' }))
+
+    expect(screen.getAllByText('1.1.1.1')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Remove bootstrap DNS 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove bootstrap DNS 2' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save Upstreams' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith([], [
+        { upstream: '1.1.1.1' },
+        { upstream: '8.8.8.8' },
+      ])
+    })
+  })
+
   it('saves DoH upstreams and bootstrap DNS settings together', async () => {
     render(<Logs />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'https://cloudflare-dns.com/dns-query' }))
+    const dohPreset = screen.getByRole('button', { name: 'cloudflare-dns.com (DoH)' })
+    expect(dohPreset).toHaveAttribute('title', 'https://cloudflare-dns.com/dns-query')
+    fireEvent.click(dohPreset)
     fireEvent.change(screen.getByPlaceholderText('Bootstrap upstream, e.g. https://1.1.1.1/dns-query'), {
       target: { value: 'tcp-tls:dns.google:853' },
     })
