@@ -1,10 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import fs from 'fs'
 import net from 'net'
+import tls from 'tls'
 import path from 'path'
 import { Resolver } from 'dns/promises'
 import { loadCustomConfig, saveCustomConfig } from '../config/loader'
-import { UpstreamSchema } from '../config/schema'
+import { BootstrapDnsSchema, UpstreamSchema } from '../config/schema'
 import { getRecentLogs, streamLogsSSE, clearLogs } from '../services/logService'
 import { queryPersistedLogs, clearPersistedLogs } from '../services/logStore'
 import { triggerBlockyReload } from '../services/blockyService'
@@ -13,12 +14,36 @@ const router = Router()
 const LOG_DIR = process.env.LOG_DIR ?? path.join(process.env.CONFIG_DIR ?? path.join(process.cwd(), '..', 'config'), 'logs')
 
 async function probeUpstream(upstream: string) {
+  const checkedAt = new Date().toISOString()
+  const startedAt = Date.now()
+  const dohUrl = /^https:\/\//i.test(upstream) ? new URL(upstream) : undefined
+  const dot = /^tcp-tls:([^:]+)(?::(\d+))?$/.exec(upstream)
+  if (dohUrl || dot) {
+    const address = (dohUrl?.hostname ?? dot?.[1] ?? '').replace(/^\[|\]$/g, '')
+    const port = Number(dohUrl?.port || dot?.[2] || (dohUrl ? 443 : 853))
+    const result = await new Promise<{ ok: boolean; detail: string }>((resolve) => {
+      const socket = tls.connect({ host: address, port, servername: address })
+      const timeout = setTimeout(() => {
+        socket.destroy()
+        resolve({ ok: false, detail: 'Secure connection timed out' })
+      }, 3000)
+      socket.once(dohUrl ? 'connect' : 'secureConnect', () => {
+        clearTimeout(timeout)
+        socket.end()
+        resolve({ ok: true, detail: dohUrl ? 'HTTPS TLS connection reachable; DNS response not queried' : 'TLS connection reachable; DNS response not queried' })
+      })
+      socket.once('error', (error) => {
+        clearTimeout(timeout)
+        resolve({ ok: false, detail: error.message })
+      })
+    })
+    return { upstream, checkedAt, ...result, latencyMs: Date.now() - startedAt }
+  }
+
   const protocol = /^(tcp\+udp|udp|tcp):/.exec(upstream)?.[1] ?? 'udp'
   const addressAndPort = upstream.replace(/^(tcp\+udp|udp|tcp):/, '')
   const [address, portText] = addressAndPort.split(':')
   const port = Number(portText || 53)
-  const checkedAt = new Date().toISOString()
-  const startedAt = Date.now()
 
   if (protocol === 'tcp') {
     const result = await new Promise<{ ok: boolean; detail: string }>((resolve) => {
@@ -137,7 +162,7 @@ router.delete('/', async (req: Request, res: Response, next: NextFunction) => {
 // GET /api/logs/upstreams — current upstream list from custom config
 router.get('/upstreams', (_req: Request, res: Response) => {
   const config = loadCustomConfig()
-  res.json({ upstreams: config.upstreams ?? [] })
+  res.json({ upstreams: config.upstreams ?? [], bootstrapDns: config.bootstrapDns ?? [] })
 })
 
 router.get('/upstreams/health', async (_req: Request, res: Response, next: NextFunction) => {
@@ -154,10 +179,14 @@ router.put('/upstreams', async (req: Request, res: Response, next: NextFunction)
   try {
     const upstreams = UpstreamSchema.parse(req.body?.upstreams)
     const config = loadCustomConfig()
+    const bootstrapDns = req.body?.bootstrapDns === undefined
+      ? config.bootstrapDns
+      : BootstrapDnsSchema.parse(req.body.bootstrapDns)
     config.upstreams = upstreams
+    config.bootstrapDns = bootstrapDns
     saveCustomConfig(config)
     const reload = await triggerBlockyReload()
-    res.json({ upstreams, reload })
+    res.json({ upstreams, bootstrapDns, reload })
   } catch (err) {
     next(err)
   }

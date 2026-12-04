@@ -53,12 +53,60 @@ export type Group = z.infer<typeof GroupSchema>
 
 // ─── Upstreams ────────────────────────────────────────────────────────────────
 
-const upstreamRegex = /^(?:tcp\+udp:|udp:|tcp:)?(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?$/
+const upstreamRegex = /^(?:(?:tcp\+udp|udp|tcp):)?(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?$/
+
+function isSupportedUpstream(value: string): boolean {
+  if (upstreamRegex.test(value)) return true
+  if (/^tcp-tls:[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(value)) return true
+
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.hostname.length > 0
+  } catch {
+    return false
+  }
+}
+
+const UpstreamEntrySchema = z.string().trim().refine(isSupportedUpstream, {
+  message: 'Upstream must be an IPv4 address, tcp-tls:host[:port], or an https:// DoH URL',
+})
 
 export const UpstreamSchema = z
-  .array(z.string().trim().regex(upstreamRegex, 'Upstream must be like 1.1.1.1, udp:1.1.1.1 or tcp+udp:1.1.1.1:53'))
+  .array(UpstreamEntrySchema)
   .max(5, 'Upstream can have at most 5 entries')
   .transform((items) => Array.from(new Set(items)))
+
+export const BootstrapDnsEntrySchema = z.object({
+  upstream: UpstreamEntrySchema.optional(),
+  ips: z.array(z.string().ip()).optional(),
+  resolvFile: z.string().trim().min(1).optional(),
+}).superRefine((entry, context) => {
+  if (entry.resolvFile) {
+    if (entry.upstream || entry.ips?.length) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'resolvFile cannot be combined with upstream or ips' })
+    }
+    return
+  }
+
+  if (!entry.upstream) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Provide an upstream or resolvFile' })
+    return
+  }
+
+  let secureUpstreamHost: string | undefined
+  if (/^https:\/\//i.test(entry.upstream)) {
+    secureUpstreamHost = new URL(entry.upstream).hostname.replace(/^\[|\]$/g, '')
+  } else {
+    secureUpstreamHost = /^tcp-tls:(\[[^\]]+\]|[^:]+)(?::\d+)?$/.exec(entry.upstream)?.[1].replace(/^\[|\]$/g, '')
+  }
+
+  if (secureUpstreamHost && !z.string().ip().safeParse(secureUpstreamHost).success && !entry.ips?.length) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Provide at least one bootstrap IP for a hostname-based DoH or DoT upstream' })
+  }
+})
+
+export const BootstrapDnsSchema = z.array(BootstrapDnsEntrySchema).max(5, 'Bootstrap DNS can have at most 5 entries')
+export type BootstrapDnsEntry = z.infer<typeof BootstrapDnsEntrySchema>
 
 // ─── List Files ───────────────────────────────────────────────────────────────
 
@@ -117,6 +165,7 @@ export const CustomConfigSchema = z.object({
   groups: z.array(GroupSchema).default([]),
   clientNames: z.record(z.string().trim().min(1)).default({}),
   upstreams: UpstreamSchema.default([]),
+  bootstrapDns: BootstrapDnsSchema.default([]),
   dnsRecords: z.array(DnsRecordSchema).default([]),
 })
 export type CustomConfig = z.infer<typeof CustomConfigSchema>

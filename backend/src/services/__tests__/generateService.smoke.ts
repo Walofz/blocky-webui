@@ -4,11 +4,17 @@ import os from 'os'
 import path from 'path'
 import yaml from 'js-yaml'
 import { generateBlockyConfig } from '../generateService'
-import { CustomConfig } from '../../config/schema'
+import { BootstrapDnsSchema, CustomConfig, UpstreamSchema } from '../../config/schema'
 
 function main() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'blocky-generate-'))
   fs.writeFileSync(path.join(tempDir, 'config.yaml'), 'blocking:\n  blockType: nxDomain\n', 'utf8')
+
+  assert.deepStrictEqual(UpstreamSchema.parse([
+    'https://dns.google/dns-query',
+    'tcp-tls:1.1.1.1:853',
+  ]), ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
+  assert.throws(() => BootstrapDnsSchema.parse([{ upstream: 'https://dns.google/dns-query' }]))
 
   const custom: CustomConfig = {
     version: 1,
@@ -37,7 +43,12 @@ function main() {
       },
     ],
     clientNames: {},
-    upstreams: [],
+    upstreams: ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'],
+    bootstrapDns: [
+      { upstream: 'https://1.1.1.1/dns-query' },
+      { upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8', '8.8.4.4'] },
+      { resolvFile: '/etc/resolv.conf' },
+    ],
     dnsRecords: [],
   }
 
@@ -49,6 +60,8 @@ function main() {
       allowlists?: Record<string, string[]>
       clientGroupsBlock?: Record<string, string[]>
     }
+    upstreams?: { groups?: Record<string, string[]> }
+    bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
   }
 
   assert(generated.blocking.denylists?.['ads-basic'], 'ads-basic should be generated under denylists')
@@ -56,6 +69,8 @@ function main() {
   assert(!generated.blocking.allowlists?.['allow-empty'], 'empty allow profile should not be generated under allowlists')
   assert.deepStrictEqual(generated.blocking.clientGroupsBlock?.['127.0.0.1'], ['ads-basic', 'allow-empty', 'allow-pr'])
   assert.strictEqual(generated.blocking.allowlists?.['allow-pr'][0], 'pornhub.com\npornhub.org\n')
+  assert.deepStrictEqual(generated.upstreams?.groups?.default, ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
+  assert.deepStrictEqual(generated.bootstrapDns, custom.bootstrapDns)
 
   fs.rmSync(tempDir, { recursive: true, force: true })
   console.log('generateService smoke test: ALL PASSED')

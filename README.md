@@ -207,6 +207,30 @@ CONFIG_DIR=/etc/blocky npm run dev
 - Reports language selection is persisted in localStorage and restored on the next visit.
 - Reports include quick analytics for top blocked record types and latency percentiles (p50/p95/p99) from the selected range.
 
+### Upstream DNS (DoH / DoT)
+
+Configure upstream resolvers in the **Upstreams** panel on the **Realtime Logs** page. Add up to five resolvers, then select **Save Upstreams** to update `custom.yaml`, regenerate `config.generated.yaml`, and apply the change through the configured Blocky reload/restart flow.
+
+Supported upstream formats include:
+
+| Protocol | Example |
+|----------|---------|
+| DoH | `https://cloudflare-dns.com/dns-query` |
+| DoT | `tcp-tls:1.1.1.1:853` or `tcp-tls:dns.google:853` |
+| Plain DNS | `1.1.1.1`, `udp:1.1.1.1`, or `tcp+udp:1.1.1.1:53` |
+
+For DoH/DoT resolvers that use a hostname, configure **Bootstrap DNS** in the same panel to resolve that hostname without relying on the system resolver. Add a bootstrap `upstream` and at least one comma-separated `ips` value, for example:
+
+```yaml
+bootstrapDns:
+   - upstream: tcp-tls:dns.google:853
+      ips:
+         - 8.8.8.8
+         - 8.8.4.4
+```
+
+Alternatively, add a `resolvFile` path, such as `/etc/resolv.conf`, instead of an upstream. `resolvFile` cannot be combined with `upstream` or `ips`. The **Check health** action checks whether the resolver endpoint can be reached (including TLS for DoH/DoT); it does not send a DNS query.
+
 ### Authentication (token-based)
 
 Set `WEBUI_AUTH_TOKEN` in the project `.env` file when using Docker Compose. Compose passes it to:

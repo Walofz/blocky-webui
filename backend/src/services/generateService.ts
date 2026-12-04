@@ -19,6 +19,7 @@ interface BlockyConfig {
   upstreams?: {
     groups?: Record<string, string[]>
   }
+  bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
   [key: string]: unknown
 }
 
@@ -160,6 +161,7 @@ export function generateBlockyConfig(custom: CustomConfig, configDir: string): s
           },
         }
       : {}),
+    ...(custom.bootstrapDns.length > 0 ? { bootstrapDns: custom.bootstrapDns } : {}),
   }
 
   const header = [

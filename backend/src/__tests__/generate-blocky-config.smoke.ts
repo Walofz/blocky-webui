@@ -55,7 +55,8 @@ function main() {
         clients: ['192.168.20.0/24'],
       },
     ],
-    upstreams: ['tcp+udp:1.1.1.1'],
+    upstreams: ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'],
+    bootstrapDns: [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8'] }],
     dnsRecords: [],
   }
 
@@ -84,6 +85,8 @@ function main() {
       allowlists?: Record<string, string[]>
       clientGroupsBlock?: Record<string, string[]>
     }
+    upstreams?: { groups?: Record<string, string[]> }
+    bootstrapDns?: Array<{ upstream?: string; ips?: string[] }>
   }
 
   const allowEntries = generated.blocking?.allowlists?.['allow-pr'] ?? []
@@ -102,6 +105,8 @@ function main() {
   assert(!subnetEntries.includes('192.168.20.0/24'), 'overlapping CIDR should be rewritten instead of kept verbatim')
   assert(subnetEntries.length > 0, 'overlapping CIDR should be split into one or more narrower ranges')
   assert(!subnetEntries.some((identifier) => identifier.includes('/') && ipv4InCidr('192.168.20.240', identifier)), 'split CIDRs must not include the exception IP')
+  assert.deepStrictEqual(generated.upstreams?.groups?.default, ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
+  assert.deepStrictEqual(generated.bootstrapDns, [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8'] }])
 
   fs.rmSync(tempDir, { recursive: true, force: true })
   console.log('generate-blocky-config smoke test: ALL PASSED')

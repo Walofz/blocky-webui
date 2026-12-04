@@ -17,7 +17,7 @@ vi.mock('../api/client', () => ({
   },
   logsApi: {
     list: vi.fn(),
-    getUpstreams: vi.fn(),
+    getUpstreamConfig: vi.fn(),
     clear: vi.fn(),
     saveUpstreams: vi.fn(),
   },
@@ -36,11 +36,13 @@ function createLogs(start: number, count: number) {
 }
 
 beforeEach(() => {
+  vi.spyOn(window, 'alert').mockImplementation(() => undefined)
   vi.mocked(logsApi.list).mockImplementation(async (params) => {
     const offset = params?.offset ?? 0
     return createLogs(offset, offset === 0 ? 201 : 1)
   })
-  vi.mocked(logsApi.getUpstreams).mockResolvedValue([])
+  vi.mocked(logsApi.getUpstreamConfig).mockResolvedValue({ upstreams: [], bootstrapDns: [] })
+  vi.mocked(logsApi.saveUpstreams).mockResolvedValue({ upstreams: [], bootstrapDns: [] })
 })
 
 afterEach(() => {
@@ -67,5 +69,28 @@ describe('Logs history pagination', () => {
     expect(screen.getByText('domain-200.test')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+  })
+})
+
+describe('Upstream configuration', () => {
+  it('saves DoH upstreams and bootstrap DNS settings together', async () => {
+    render(<Logs />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'https://cloudflare-dns.com/dns-query' }))
+    fireEvent.change(screen.getByPlaceholderText('Bootstrap upstream, e.g. https://1.1.1.1/dns-query'), {
+      target: { value: 'tcp-tls:dns.google:853' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Bootstrap IPs, comma-separated (for hostname DoH/DoT)'), {
+      target: { value: '8.8.8.8, 8.8.4.4' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add bootstrap DNS' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Upstreams' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query'],
+        [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8', '8.8.4.4'] }],
+      )
+    })
   })
 })

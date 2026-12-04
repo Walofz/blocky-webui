@@ -167,6 +167,12 @@ export interface UpstreamHealth {
   latencyMs: number
 }
 
+export interface BootstrapDnsEntry {
+  upstream?: string
+  ips?: string[]
+  resolvFile?: string
+}
+
 // ─── Ads Profiles ─────────────────────────────────────────────────────────────
 
 export const adsProfilesApi = {
@@ -231,10 +237,10 @@ export const logsApi = {
     api.delete<{ cleared: boolean; removedBuffer: number; removedFiles: number }>('/logs', {
       params: { files: clearFiles ? 'true' : 'false' },
     }).then((r) => r.data),
-  getUpstreams: () => api.get<{ upstreams: string[] }>('/logs/upstreams').then((r) => r.data.upstreams),
+  getUpstreamConfig: () => api.get<{ upstreams: string[]; bootstrapDns: BootstrapDnsEntry[] }>('/logs/upstreams').then((r) => r.data),
   checkUpstreamHealth: () => api.get<UpstreamHealth[]>('/logs/upstreams/health').then((r) => r.data),
-  saveUpstreams: (upstreams: string[]) =>
-    api.put<{ upstreams: string[] }>('/logs/upstreams', { upstreams }).then((r) => r.data.upstreams),
+  saveUpstreams: (upstreams: string[], bootstrapDns: BootstrapDnsEntry[]) =>
+    api.put<{ upstreams: string[]; bootstrapDns: BootstrapDnsEntry[] }>('/logs/upstreams', { upstreams, bootstrapDns }).then((r) => r.data),
 }
 
 // ─── List Files ───────────────────────────────────────────────────────────────

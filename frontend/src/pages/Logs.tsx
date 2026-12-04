@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Wifi, WifiOff, Eraser, ShieldCheck, ShieldOff } from 'lucide-react'
 import clsx from 'clsx'
 import { useLogStream } from '../hooks/useLogStream'
-import { adsProfilesApi, dnsApi, logsApi, AdsProfile, LogEntry, UpstreamHealth } from '../api/client'
+import { adsProfilesApi, dnsApi, logsApi, AdsProfile, BootstrapDnsEntry, LogEntry, UpstreamHealth } from '../api/client'
 
 interface Filters {
   domain: string
@@ -20,6 +20,10 @@ export default function Logs() {
   const [loadingStatic, setLoadingStatic] = useState(false)
   const [upstreams, setUpstreams] = useState<string[]>([])
   const [customUpstream, setCustomUpstream] = useState('')
+  const [bootstrapDns, setBootstrapDns] = useState<BootstrapDnsEntry[]>([])
+  const [bootstrapUpstream, setBootstrapUpstream] = useState('')
+  const [bootstrapIps, setBootstrapIps] = useState('')
+  const [bootstrapResolvFile, setBootstrapResolvFile] = useState('')
   const [savingUpstreams, setSavingUpstreams] = useState(false)
   const [upstreamHealth, setUpstreamHealth] = useState<UpstreamHealth[]>([])
   const [checkingUpstreams, setCheckingUpstreams] = useState(false)
@@ -28,7 +32,15 @@ export default function Logs() {
   const [allowlistProfile, setAllowlistProfile] = useState('')
   const [allowingDomain, setAllowingDomain] = useState<string | null>(null)
 
-  const UPSTREAM_PRESETS = ['1.1.1.1', '8.8.8.8', '9.9.9.9', '208.67.222.222', '94.140.14.14']
+  const UPSTREAM_PRESETS = [
+    '1.1.1.1',
+    '8.8.8.8',
+    '9.9.9.9',
+    '208.67.222.222',
+    '94.140.14.14',
+    'https://cloudflare-dns.com/dns-query',
+    'tcp-tls:1.1.1.1:853',
+  ]
 
   const { logs: streamLogs, connected, clear } = useLogStream(
     liveMode ? filters : { domain: '', clientIP: '', status: '', recordType: '' }
@@ -57,7 +69,10 @@ export default function Logs() {
   }, [liveMode, filters, historyPage])
 
   useEffect(() => {
-    logsApi.getUpstreams().then(setUpstreams).catch(() => undefined)
+    logsApi.getUpstreamConfig().then((config) => {
+      setUpstreams(config.upstreams)
+      setBootstrapDns(config.bootstrapDns)
+    }).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -92,11 +107,31 @@ export default function Logs() {
     setCustomUpstream('')
   }
 
+  const addBootstrapDns = () => {
+    const upstream = bootstrapUpstream.trim()
+    const resolvFile = bootstrapResolvFile.trim()
+    if ((!upstream && !resolvFile) || (upstream && resolvFile) || bootstrapDns.length >= 5) return
+
+    const entry: BootstrapDnsEntry = resolvFile
+      ? { resolvFile }
+      : {
+          upstream,
+          ...(bootstrapIps.trim()
+            ? { ips: bootstrapIps.split(',').map((ip) => ip.trim()).filter(Boolean) }
+            : {}),
+        }
+    setBootstrapDns((prev) => [...prev, entry])
+    setBootstrapUpstream('')
+    setBootstrapIps('')
+    setBootstrapResolvFile('')
+  }
+
   const saveUpstreams = async () => {
     try {
       setSavingUpstreams(true)
-      const saved = await logsApi.saveUpstreams(upstreams)
-      setUpstreams(saved)
+      const saved = await logsApi.saveUpstreams(upstreams, bootstrapDns)
+      setUpstreams(saved.upstreams)
+      setBootstrapDns(saved.bootstrapDns)
       alert('Saved upstreams')
     } catch {
       alert('Save upstreams failed')
@@ -242,6 +277,60 @@ export default function Logs() {
             ))}
           </div>
         )}
+        <div className="mt-4 border-t border-gray-200 pt-3">
+          <h3 className="text-sm font-semibold text-gray-700">Bootstrap DNS ({bootstrapDns.length}/5)</h3>
+          <p className="mt-1 text-xs text-gray-500">Used to resolve hostname-based DoH/DoT upstreams.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <input
+              className="input text-sm"
+              placeholder="Bootstrap upstream, e.g. https://1.1.1.1/dns-query"
+              value={bootstrapUpstream}
+              onChange={(event) => setBootstrapUpstream(event.target.value)}
+              disabled={Boolean(bootstrapResolvFile)}
+            />
+            <input
+              className="input text-sm"
+              placeholder="Bootstrap IPs, comma-separated (for hostname DoH/DoT)"
+              value={bootstrapIps}
+              onChange={(event) => setBootstrapIps(event.target.value)}
+              disabled={Boolean(bootstrapResolvFile)}
+            />
+            <input
+              className="input text-sm"
+              placeholder="resolvFile path (alternative to upstream)"
+              value={bootstrapResolvFile}
+              onChange={(event) => setBootstrapResolvFile(event.target.value)}
+              disabled={Boolean(bootstrapUpstream)}
+            />
+            <button
+              className="btn btn-secondary w-full justify-center sm:w-auto"
+              type="button"
+              onClick={addBootstrapDns}
+              disabled={bootstrapDns.length >= 5 || (!bootstrapUpstream.trim() && !bootstrapResolvFile.trim())}
+            >
+              Add bootstrap DNS
+            </button>
+          </div>
+          {bootstrapDns.length > 0 && (
+            <ul className="mt-2 divide-y divide-gray-100 text-sm dark:divide-gray-700">
+              {bootstrapDns.map((entry, index) => (
+                <li key={`${entry.upstream ?? entry.resolvFile}-${index}`} className="flex items-center justify-between gap-2 py-2">
+                  <span className="min-w-0 break-all font-mono">
+                    {entry.resolvFile ?? `${entry.upstream}${entry.ips?.length ? ` · ${entry.ips.join(', ')}` : ''}`}
+                  </span>
+                  <button
+                    className="btn-secondary shrink-0"
+                    type="button"
+                    aria-label={`Remove bootstrap DNS ${index + 1}`}
+                    onClick={() => setBootstrapDns((prev) => prev.filter((_, itemIndex) => itemIndex !== index))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         {upstreamHealth.length > 0 && (
           <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-gray-700">
             {upstreamHealth.map((result) => (
