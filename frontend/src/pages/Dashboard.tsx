@@ -6,7 +6,7 @@ import { RefreshCw, ShieldOff, ShieldCheck, Activity, Database } from 'lucide-re
 import { dashboardApi, DashboardData } from '../api/client'
 import clsx from 'clsx'
 
-type TimeRange = '1h' | '24h' | '7d'
+type TimeRange = '24h' | '7d'
 
 function StatCard({ label, value, sub, color }: {
   label: string; value: string | number; sub?: string; color?: string
@@ -23,7 +23,7 @@ function StatCard({ label, value, sub, color }: {
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [range, setRange] = useState<TimeRange>('1h')
+  const [range, setRange] = useState<TimeRange>('24h')
   const [error, setError] = useState<string | null>(null)
   const [isDarkMode, setIsDarkMode] = useState(() =>
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
@@ -133,7 +133,7 @@ export default function Dashboard() {
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Query Timeline</h2>
           <div className="inline-flex w-fit rounded-md bg-gray-100 p-1 dark:bg-gray-800" role="group" aria-label="Timeline range">
-            {(['1h', '24h', '7d'] as TimeRange[]).map((r) => (
+            {(['24h', '7d'] as TimeRange[]).map((r) => (
               <button
                 key={r}
                 onClick={() => setRange(r)}
