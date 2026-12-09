@@ -10,7 +10,7 @@ vi.mock('../hooks/useLogStream', () => ({
       id: 'live-upstream',
       timestamp: new Date().toISOString(),
       clientIP: '192.168.1.10',
-      domain: 'example.com',
+      domain: 'very-long-subdomain-name-that-should-not-resize-the-table.example.com',
       upstream: 'https://cloudflare-dns.com/dns-query',
       status: 'RESOLVED',
       action: 'allow' as const,
@@ -66,6 +66,17 @@ afterEach(() => {
 })
 
 describe('Logs history pagination', () => {
+  it('keeps the log table fixed and truncates long domain values', async () => {
+    render(<Logs />)
+
+    const domain = await screen.findByText('very-long-subdomain-name-that-should-not-resize-the-table.example.com')
+
+    expect(domain).toHaveClass('truncate')
+    expect(domain).toHaveAttribute('title', 'very-long-subdomain-name-that-should-not-resize-the-table.example.com')
+    expect(domain.closest('table')).toHaveClass('table-fixed')
+    expect(screen.getByTestId('log-table-scroll')).toHaveClass('h-[832px]', 'overflow-auto')
+  })
+
   it('shows the configured alias instead of a long upstream URL', async () => {
     render(<Logs />)
 

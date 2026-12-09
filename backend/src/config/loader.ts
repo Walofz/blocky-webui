@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import yaml from 'js-yaml'
-import { CustomConfig, CustomConfigSchema, validateCustomConfig } from './schema'
+import { CustomConfig, CustomConfigSchema, DEFAULT_BOOTSTRAP_DNS, validateCustomConfig } from './schema'
 import { generateBlockyConfig } from '../services/generateService'
 
 const CONFIG_DIR = process.env.CONFIG_DIR ?? path.join(process.cwd(), '..', 'config')
@@ -16,7 +16,7 @@ const defaultConfig: CustomConfig = {
   clientNames: {},
   upstreams: [],
   upstreamAliases: {},
-  bootstrapDns: [],
+  bootstrapDns: DEFAULT_BOOTSTRAP_DNS.map((entry) => ({ ...entry })),
   listUpdateSchedule: { enabled: false, cronExpression: '0 3 * * *' },
   dnsRecords: [],
 }

@@ -17,6 +17,7 @@
 import fs from 'fs'
 import path from 'path'
 import yaml from 'js-yaml'
+import { DEFAULT_BOOTSTRAP_DNS } from './config/schema'
 import { normalizeClientGroupsBlock } from './services/clientGroups'
 
 // ─── Types (minimal, matching Blocky's config schema) ─────────────────────────
@@ -143,6 +144,7 @@ function main() {
     process.exit(1)
   }
   const custom = yaml.load(fs.readFileSync(customPath, 'utf8')) as CustomConfig
+  const bootstrapDns = custom.bootstrapDns ?? DEFAULT_BOOTSTRAP_DNS
 
   // Load base config.yaml (preserve all static settings)
   let base: BlockyConfig = {}
@@ -231,7 +233,7 @@ function main() {
           },
         }
       : {}),
-    ...(custom.bootstrapDns && custom.bootstrapDns.length > 0 ? { bootstrapDns: custom.bootstrapDns } : {}),
+    ...(bootstrapDns.length > 0 ? { bootstrapDns } : {}),
     ...(custom.statisticsEnabled !== undefined
       ? { statistics: { ...(base.statistics ?? {}), enable: custom.statisticsEnabled } }
       : {}),

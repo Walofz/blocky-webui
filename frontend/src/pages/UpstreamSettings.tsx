@@ -3,14 +3,14 @@ import { Activity, Plus, Save, Trash2 } from 'lucide-react'
 import { BootstrapDnsEntry, logsApi, UpstreamAliases, UpstreamHealth } from '../api/client'
 
 const UPSTREAM_PRESETS = [
-  '1.1.1.1',
-  '8.8.8.8',
-  '9.9.9.9',
-  '208.67.222.222',
-  '94.140.14.14',
   'https://cloudflare-dns.com/dns-query',
+  'tcp-tls:one.one.one.one:853',
   'https://dns.google/dns-query',
-  'tcp-tls:1.1.1.1:853',
+  'tcp-tls:dns.google:853',
+  'https://dns.quad9.net/dns-query',
+  'tcp-tls:dns.quad9.net:853',
+  'https://dns.adguard-dns.com/dns-query',
+  'tcp-tls:dns.adguard-dns.com:853',
 ]
 
 function defaultAlias(upstream: string): string {
@@ -157,7 +157,7 @@ export default function UpstreamSettings() {
         <div className="mb-4 flex items-baseline justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Resolvers</h2>
-            <p className="mt-1 text-sm text-gray-500">Choose up to five DNS upstreams. Alias is the label shown in query logs.</p>
+            <p className="mt-1 text-sm text-gray-500">Choose up to five DNS upstreams. Secure anycast presets use the nearest available APAC/SEA location.</p>
           </div>
           <span className="text-sm tabular-nums text-gray-500">{upstreams.length}/5</span>
         </div>

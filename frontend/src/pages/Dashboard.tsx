@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import { RefreshCw, ShieldOff, ShieldCheck, Activity, Database } from 'lucide-react'
 import { dashboardApi, DashboardData } from '../api/client'
@@ -74,12 +74,10 @@ export default function Dashboard() {
 
   const d = data!
   const timelineData = d.timelines[range]
-  const chartGridColor = isDarkMode ? '#334155' : '#f0f0f0'
+  const chartGridColor = isDarkMode ? '#334155' : '#e8ecef'
   const chartTickColor = isDarkMode ? '#cbd5e1' : '#334155'
   const tooltipBackground = isDarkMode ? '#0f172a' : '#ffffff'
   const tooltipText = isDarkMode ? '#e2e8f0' : '#0f172a'
-  const blockedFill = isDarkMode ? '#7f1d1d' : '#fee2e2'
-  const allowedFill = isDarkMode ? '#14532d' : '#dcfce7'
 
   const formatTime = (iso: string) => {
     const dt = new Date(iso)
@@ -131,19 +129,20 @@ export default function Dashboard() {
       </div>
 
       {/* Timeline */}
-      <div className="card">
-        <div className="flex items-center justify-between mb-4">
+      <div className="card overflow-hidden">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Query Timeline</h2>
-          <div className="flex flex-wrap gap-1">
+          <div className="inline-flex w-fit rounded-md bg-gray-100 p-1 dark:bg-gray-800" role="group" aria-label="Timeline range">
             {(['1h', '24h', '7d'] as TimeRange[]).map((r) => (
               <button
                 key={r}
                 onClick={() => setRange(r)}
+                aria-pressed={range === r}
                 className={clsx(
-                  'px-3 py-1 rounded text-sm font-medium transition-colors min-w-[3rem]',
+                  'min-w-[3rem] rounded px-3 py-1.5 text-sm font-medium transition-colors',
                   range === r
-                    ? 'bg-primary-600 text-white'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700'
+                    ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white'
+                    : 'text-gray-500 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white'
                 )}
               >
                 {r}
@@ -151,26 +150,28 @@ export default function Dashboard() {
             ))}
           </div>
         </div>
-        <ResponsiveContainer width="100%" height={220}>
-          <AreaChart data={timelineData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} />
+        <ResponsiveContainer width="100%" height={280}>
+          <BarChart data={timelineData} barCategoryGap="20%" margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid strokeDasharray="2 4" stroke={chartGridColor} />
             <XAxis dataKey="time" tickFormatter={formatTime} tick={{ fontSize: 11, fill: chartTickColor }} />
-            <YAxis tick={{ fontSize: 11, fill: chartTickColor }} />
+            <YAxis tickFormatter={(value) => countFormatter.format(Number(value))} tick={{ fontSize: 11, fill: chartTickColor }} />
             <Tooltip
               labelFormatter={(l) => formatTime(String(l))}
-              formatter={(v: number, name: string) => [v, name === 'blocked' ? 'Blocked' : 'Allowed']}
+              formatter={(value: number, name: string) => [formatCount(value), name]}
               contentStyle={{
                 backgroundColor: tooltipBackground,
                 borderColor: chartGridColor,
                 color: tooltipText,
+                borderRadius: 6,
+                boxShadow: isDarkMode ? '0 8px 24px rgba(0, 0, 0, 0.3)' : '0 8px 24px rgba(15, 23, 42, 0.12)',
               }}
               labelStyle={{ color: tooltipText }}
               itemStyle={{ color: tooltipText }}
             />
-            <Legend />
-            <Area type="monotone" dataKey="blocked" stackId="1" stroke="#ef4444" fill={blockedFill} name="blocked" />
-            <Area type="monotone" dataKey="allowed" stackId="1" stroke="#22c55e" fill={allowedFill} name="allowed" />
-          </AreaChart>
+            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 6 }} />
+            <Bar dataKey="allowed" name="Allowed queries" stackId="queries" fill="#2f9e66" maxBarSize={32} />
+            <Bar dataKey="blocked" name="Blocked queries" stackId="queries" fill="#d94f4f" maxBarSize={32} />
+          </BarChart>
         </ResponsiveContainer>
       </div>
 

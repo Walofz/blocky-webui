@@ -71,4 +71,10 @@ describe('Layout theme toggle', () => {
       expect(window.localStorage.getItem('blocky-ui-theme')).toBe('light')
     })
   })
+
+  it('shows the current page name in the mobile header', () => {
+    renderLayout()
+
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+  })
 })

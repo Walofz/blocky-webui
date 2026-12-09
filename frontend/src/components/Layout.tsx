@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Menu, Moon, Sun } from 'lucide-react'
 import Sidebar from './Sidebar'
 import { useTheme } from '../theme/ThemeContext'
@@ -7,6 +7,19 @@ import { useTheme } from '../theme/ThemeContext'
 export default function Layout() {
   const { isDarkMode, toggleTheme } = useTheme()
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const pageTitles: Record<string, string> = {
+    '/': 'Dashboard',
+    '/ads-profiles': 'Ads Profiles',
+    '/groups': 'Groups',
+    '/dns': 'Custom DNS',
+    '/list-files': 'List Files',
+    '/logs': 'Realtime Logs',
+    '/upstreams': 'Upstream DNS',
+    '/list-updates': 'List Updates',
+    '/reports': 'Reports',
+  }
+  const { pathname } = useLocation()
+  const pageTitle = pageTitles[pathname] ?? 'Blocky UI'
 
   return (
     <div className="flex min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -37,7 +50,7 @@ export default function Layout() {
             >
               <Menu size={18} />
             </button>
-            <h1 className="text-sm font-semibold tracking-wide text-gray-700 dark:text-gray-200">Blocky UI</h1>
+            <h1 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{pageTitle}</h1>
             <button
               type="button"
               onClick={toggleTheme}

@@ -112,6 +112,34 @@ function main() {
   assert.deepStrictEqual(generated.bootstrapDns, [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8'] }])
   assert.strictEqual(generated.statistics?.enable, true)
 
+  const { bootstrapDns: _configuredBootstrapDns, ...customWithoutBootstrap } = custom
+  fs.writeFileSync(path.join(tempDir, 'custom.yaml'), yaml.dump(customWithoutBootstrap), 'utf8')
+  execFileSync('node', ['-r', 'ts-node/register/transpile-only', 'src/generate-blocky-config.ts'], {
+    cwd: path.join(__dirname, '..', '..'),
+    env: {
+      ...process.env,
+      CONFIG_DIR: tempDir,
+    },
+    stdio: 'pipe',
+  })
+  const generatedDefaults = yaml.load(fs.readFileSync(generatedPath, 'utf8')) as typeof generated
+  assert.deepStrictEqual(generatedDefaults.bootstrapDns, [
+    { upstream: '1.1.1.1' },
+    { upstream: '8.8.8.8' },
+  ], 'missing bootstrap DNS should use the defaults during generation')
+
+  fs.writeFileSync(path.join(tempDir, 'custom.yaml'), yaml.dump({ ...customWithoutBootstrap, bootstrapDns: [] }), 'utf8')
+  execFileSync('node', ['-r', 'ts-node/register/transpile-only', 'src/generate-blocky-config.ts'], {
+    cwd: path.join(__dirname, '..', '..'),
+    env: {
+      ...process.env,
+      CONFIG_DIR: tempDir,
+    },
+    stdio: 'pipe',
+  })
+  const generatedWithoutBootstrap = yaml.load(fs.readFileSync(generatedPath, 'utf8')) as typeof generated
+  assert.strictEqual(generatedWithoutBootstrap.bootstrapDns, undefined, 'an explicit empty bootstrap list should stay empty')
+
   fs.rmSync(tempDir, { recursive: true, force: true })
   console.log('generate-blocky-config smoke test: ALL PASSED')
 }

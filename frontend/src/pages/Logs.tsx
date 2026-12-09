@@ -215,7 +215,10 @@ export default function Logs() {
       </div>
 
       {/* Log table */}
-      <div className="flex-1 overflow-auto rounded-lg border border-gray-200 bg-white">
+      <div
+        data-testid="log-table-scroll"
+        className="h-[832px] max-h-[calc(100vh-16rem)] shrink-0 overflow-auto rounded-lg border border-gray-200 bg-white"
+      >
         {loadingStatic ? (
           <div className="p-6 text-gray-400 text-center">Loading…</div>
         ) : displayLogs.length === 0 ? (
@@ -223,7 +226,18 @@ export default function Logs() {
             {liveMode ? 'Waiting for log events…' : 'No logs found'}
           </div>
         ) : (
-          <table className="w-full text-xs min-w-[1000px]">
+          <table className="w-full min-w-[1184px] table-fixed text-xs">
+            <colgroup>
+              <col className="w-32" />
+              <col className="w-36" />
+              <col className="w-56" />
+              <col className="w-40" />
+              <col className="w-40" />
+              <col className="w-32" />
+              <col className="w-20" />
+              <col className="w-16" />
+              <col className="w-24" />
+            </colgroup>
             <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
               <tr>
                 <th className="text-left px-3 py-2 font-semibold text-gray-500">Time</th>
@@ -252,7 +266,9 @@ export default function Logs() {
                   <td className="px-3 py-1.5" title={log.clientName ? log.clientIP : undefined}>
                     {log.clientName ?? <span className="font-mono">{log.clientIP}</span>}
                   </td>
-                  <td className="px-3 py-1.5 font-mono">{log.domain}</td>
+                  <td className="overflow-hidden px-3 py-1.5 font-mono">
+                    <span className="block truncate" title={log.domain}>{log.domain}</span>
+                  </td>
                   <td className="px-3 py-1.5 font-mono text-gray-500" title={log.upstream}>
                     <span className="block max-w-32 truncate">{log.upstream ? formatUpstreamLabel(log.upstream, upstreamAliases) : '—'}</span>
                   </td>

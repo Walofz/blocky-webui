@@ -31,6 +31,15 @@ afterEach(() => {
 })
 
 describe('Upstream DNS settings', () => {
+  it('offers DoH and DoT presets from global anycast providers', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    expect(screen.getByRole('button', { name: 'dns.google (DoT)' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'dns.quad9.net (DoH)' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'dns.adguard-dns.com (DoT)' })).toBeEnabled()
+  })
+
   it('lets users edit a resolver alias and save bootstrap DNS separately from logs', async () => {
     render(<UpstreamSettings />)
 

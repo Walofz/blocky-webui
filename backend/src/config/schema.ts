@@ -113,6 +113,10 @@ export const BootstrapDnsEntrySchema = z.object({
 
 export const BootstrapDnsSchema = z.array(BootstrapDnsEntrySchema).max(5, 'Bootstrap DNS can have at most 5 entries')
 export type BootstrapDnsEntry = z.infer<typeof BootstrapDnsEntrySchema>
+export const DEFAULT_BOOTSTRAP_DNS: BootstrapDnsEntry[] = [
+  { upstream: '1.1.1.1' },
+  { upstream: '8.8.8.8' },
+]
 
 export const ListUpdateScheduleSchema = z.object({
   enabled: z.boolean().default(false),
@@ -178,7 +182,7 @@ export const CustomConfigSchema = z.object({
   clientNames: z.record(z.string().trim().min(1)).default({}),
   upstreams: UpstreamSchema.default([]),
   upstreamAliases: UpstreamAliasesSchema.default({}),
-  bootstrapDns: BootstrapDnsSchema.default([]),
+  bootstrapDns: BootstrapDnsSchema.default(DEFAULT_BOOTSTRAP_DNS),
   statisticsEnabled: z.boolean().optional(),
   listUpdateSchedule: ListUpdateScheduleSchema,
   dnsRecords: z.array(DnsRecordSchema).default([]),
