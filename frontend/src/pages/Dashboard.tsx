@@ -151,7 +151,7 @@ export default function Dashboard() {
           </div>
         </div>
         <ResponsiveContainer width="100%" height={280}>
-          <BarChart data={timelineData} barCategoryGap={range === '24h' ? '5%' : '20%'} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+          <BarChart data={timelineData} barCategoryGap={range === '24h' ? '10%' : '20%'} barGap={3} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="2 4" stroke={chartGridColor} />
             <XAxis
               dataKey="time"
@@ -163,6 +163,7 @@ export default function Dashboard() {
             />
             <YAxis tickFormatter={(value) => countFormatter.format(Number(value))} tick={{ fontSize: 11, fill: chartTickColor }} />
             <Tooltip
+              cursor={false}
               labelFormatter={(l) => formatTime(String(l))}
               formatter={(value: number, name: string) => [formatCount(value), name]}
               contentStyle={{
@@ -176,8 +177,8 @@ export default function Dashboard() {
               itemStyle={{ color: tooltipText }}
             />
             <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 6 }} />
-            <Bar dataKey="allowed" name="Allowed queries" stackId="queries" fill="#2f9e66" maxBarSize={56} radius={[0, 0, 4, 4]} />
-            <Bar dataKey="blocked" name="Blocked queries" stackId="queries" fill="#d94f4f" maxBarSize={56} radius={[4, 4, 0, 0]} />
+            <Bar dataKey="allowed" name="Allowed queries" fill="#2f9e66" maxBarSize={28} radius={[4, 4, 0, 0]} />
+            <Bar dataKey="blocked" name="Blocked queries" fill="#d94f4f" maxBarSize={28} radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
