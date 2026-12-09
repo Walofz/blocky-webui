@@ -79,7 +79,7 @@ describe('Logs history pagination', () => {
 
     expect(domain).toHaveClass('truncate')
     expect(domain).toHaveAttribute('title', 'very-long-subdomain-name-that-should-not-resize-the-table.example.com')
-    expect(domain.closest('table')).toHaveClass('table-fixed')
+    expect(domain.closest('table')).toHaveClass('table-fixed', 'min-w-[1264px]')
     expect(screen.getByTestId('log-table-scroll')).toHaveClass('h-[832px]', 'overflow-auto')
   })
 

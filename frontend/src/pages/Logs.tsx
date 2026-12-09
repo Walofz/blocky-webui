@@ -240,14 +240,14 @@ export default function Logs() {
             {liveMode ? 'Waiting for log events…' : 'No logs found'}
           </div>
         ) : (
-          <table className="w-full min-w-[1184px] table-fixed text-xs">
+          <table className="w-full min-w-[1264px] table-fixed text-xs">
             <colgroup>
+              <col className="w-28" />
               <col className="w-32" />
-              <col className="w-36" />
+              <col className="w-80" />
+              <col className="w-32" />
               <col className="w-56" />
-              <col className="w-40" />
-              <col className="w-40" />
-              <col className="w-32" />
+              <col className="w-28" />
               <col className="w-20" />
               <col className="w-16" />
               <col className="w-24" />
@@ -280,13 +280,15 @@ export default function Logs() {
                   <td className="px-3 py-1.5" title={log.clientName ? log.clientIP : undefined}>
                     {log.clientName ?? <span className="font-mono">{log.clientIP}</span>}
                   </td>
-                  <td className="overflow-hidden px-3 py-1.5 font-mono">
+                  <td className="overflow-hidden bg-sky-50/30 px-3 py-1.5 font-mono font-semibold text-gray-900 dark:bg-sky-950/10 dark:text-gray-100">
                     <span className="block truncate" title={log.domain}>{log.domain}</span>
                   </td>
                   <td className="px-3 py-1.5 font-mono text-gray-500" title={log.upstream}>
                     <span className="block max-w-32 truncate">{log.upstream ? formatUpstreamLabel(log.upstream, upstreamAliases) : '—'}</span>
                   </td>
-                  <td className="px-3 py-1.5 font-mono text-gray-500">{log.resolvedIP ?? '—'}</td>
+                  <td className="overflow-hidden bg-sky-50/30 px-3 py-1.5 font-mono font-medium text-gray-700 dark:bg-sky-950/10 dark:text-gray-200">
+                    <span className="block truncate" title={log.resolvedIP}>{log.resolvedIP ?? '—'}</span>
+                  </td>
                   <td className="px-3 py-1.5">
                     {log.status === 'BLOCKED' ? (
                       <span className="badge-red flex items-center gap-1">
