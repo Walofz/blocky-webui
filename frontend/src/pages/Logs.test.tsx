@@ -1,7 +1,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Logs from './Logs'
+import Logs, { formatUpstreamLabel } from './Logs'
 import { logsApi } from '../api/client'
 
 vi.mock('../hooks/useLogStream', () => ({
@@ -66,6 +66,12 @@ afterEach(() => {
 })
 
 describe('Logs history pagination', () => {
+  it('uses the configured DoT alias when the log omits the default port', () => {
+    expect(formatUpstreamLabel('tcp-tls:one.one.one.one', {
+      'tcp-tls:one.one.one.one:853': 'CF (DoT)',
+    })).toBe('CF (DoT)')
+  })
+
   it('keeps the log table fixed and truncates long domain values', async () => {
     render(<Logs />)
 

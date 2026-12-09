@@ -11,8 +11,23 @@ interface Filters {
   recordType: string
 }
 
-function formatUpstreamLabel(upstream: string, aliases: UpstreamAliases): string {
-  if (aliases[upstream]?.trim()) return aliases[upstream].trim()
+export function formatUpstreamLabel(upstream: string, aliases: UpstreamAliases): string {
+  const exactAlias = aliases[upstream]?.trim()
+  if (exactAlias) return exactAlias
+
+  const dot = /^tcp-tls:(\[[^\]]+\]|[^:]+)(?::(\d+))?$/i.exec(upstream)
+  if (dot) {
+    const normalizeDot = (value: string) => {
+      const match = /^tcp-tls:(\[[^\]]+\]|[^:]+)(?::(\d+))?$/i.exec(value)
+      if (!match) return undefined
+      const host = match[1].replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '')
+      return `${host}:${match[2] ?? '853'}`
+    }
+    const normalizedUpstream = normalizeDot(upstream)
+    const matchedAlias = Object.entries(aliases).find(([configured]) => normalizeDot(configured) === normalizedUpstream)?.[1].trim()
+    if (matchedAlias) return matchedAlias
+  }
+
   if (/^https:\/\//i.test(upstream)) {
     try {
       return `${new URL(upstream).hostname} (DoH)`
@@ -21,7 +36,6 @@ function formatUpstreamLabel(upstream: string, aliases: UpstreamAliases): string
     }
   }
 
-  const dot = /^tcp-tls:(\[[^\]]+\]|[^:]+)(?::\d+)?$/i.exec(upstream)
   if (dot) return `${dot[1].replace(/^\[|\]$/g, '')} (DoT)`
   return upstream
 }
