@@ -54,6 +54,8 @@ async function main() {
   assert.strictEqual(dashboard.stats.blocked, 501)
   assert.strictEqual(dashboard.stats.allowed, 501)
   assert.deepStrictEqual(dashboard.topBlockedDomains, [{ domain: 'load.example', count: 501 }])
+  assert(dashboard.timelines['24h'].every((bucket) => new Date(bucket.time).getMinutes() === 0), '24h buckets should align to the hour')
+  assert(dashboard.timelines['24h'].every((bucket) => new Date(bucket.time).getSeconds() === 0), '24h buckets should start at second zero')
   assert.strictEqual(
     dashboard.timelines['1h'].reduce((sum, bucket) => sum + bucket.blocked + bucket.allowed, 0),
     1002

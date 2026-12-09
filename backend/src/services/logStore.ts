@@ -194,26 +194,27 @@ async function queryPersistedTimeline(
   const bucketSeconds = Math.floor(windowSeconds / bucketCount)
   const endSeconds = Math.floor(nowMs / 1000)
   const startSeconds = endSeconds - windowSeconds
+  const firstBucket = Math.floor(startSeconds / bucketSeconds)
+  const lastBucket = Math.floor(endSeconds / bucketSeconds)
   const rows = await db.all<DashboardTimelineRow[]>(
     `SELECT
-       MIN(?, CAST((CAST(strftime('%s', timestamp) AS INTEGER) - ?) / ? AS INTEGER)) AS bucket,
+       CAST(CAST(strftime('%s', timestamp) AS INTEGER) / ? AS INTEGER) AS bucket,
        SUM(CASE WHEN action = 'block' THEN 1 ELSE 0 END) AS blocked,
        SUM(CASE WHEN action = 'allow' THEN 1 ELSE 0 END) AS allowed
      FROM logs
      WHERE timestamp >= ? AND timestamp < ?
      GROUP BY bucket`,
-    bucketCount - 1,
-    startSeconds,
     bucketSeconds,
     new Date(startSeconds * 1000).toISOString(),
     new Date((endSeconds + 1) * 1000).toISOString()
   )
 
   const byBucket = new Map(rows.map((row) => [Number(row.bucket), row]))
-  return Array.from({ length: bucketCount }, (_, bucket) => {
+  return Array.from({ length: lastBucket - firstBucket + 1 }, (_, index) => {
+    const bucket = firstBucket + index
     const row = byBucket.get(bucket)
     return {
-      time: new Date((startSeconds + bucket * bucketSeconds) * 1000).toISOString(),
+      time: new Date(bucket * bucketSeconds * 1000).toISOString(),
       blocked: Number(row?.blocked ?? 0),
       allowed: Number(row?.allowed ?? 0),
     }
@@ -221,9 +222,11 @@ async function queryPersistedTimeline(
 }
 
 function buildEmptyTimeline(nowMs: number, windowMs: number, bucketCount: number): DashboardLogSummary['timelines']['1h'] {
-  const bucketMs = windowMs / bucketCount
-  return Array.from({ length: bucketCount }, (_, bucket) => ({
-    time: new Date(nowMs - windowMs + bucket * bucketMs).toISOString(),
+  const bucketSeconds = Math.floor(windowMs / 1000 / bucketCount)
+  const firstBucket = Math.floor((nowMs - windowMs) / 1000 / bucketSeconds)
+  const lastBucket = Math.floor(nowMs / 1000 / bucketSeconds)
+  return Array.from({ length: lastBucket - firstBucket + 1 }, (_, index) => ({
+    time: new Date((firstBucket + index) * bucketSeconds * 1000).toISOString(),
     blocked: 0,
     allowed: 0,
   }))
