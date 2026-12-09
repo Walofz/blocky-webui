@@ -82,7 +82,7 @@ export default function Dashboard() {
   const formatTime = (iso: string) => {
     const dt = new Date(iso)
     if (range === '7d') return dt.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })
-    return dt.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' })
+    return dt.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   }
 
   return (
@@ -151,9 +151,16 @@ export default function Dashboard() {
           </div>
         </div>
         <ResponsiveContainer width="100%" height={280}>
-          <BarChart data={timelineData} barCategoryGap="20%" margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+          <BarChart data={timelineData} barCategoryGap={range === '24h' ? '5%' : '20%'} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="2 4" stroke={chartGridColor} />
-            <XAxis dataKey="time" tickFormatter={formatTime} tick={{ fontSize: 11, fill: chartTickColor }} />
+            <XAxis
+              dataKey="time"
+              tickFormatter={formatTime}
+              interval={range === '24h' ? 2 : 3}
+              minTickGap={16}
+              tickLine={false}
+              tick={{ fontSize: 11, fill: chartTickColor }}
+            />
             <YAxis tickFormatter={(value) => countFormatter.format(Number(value))} tick={{ fontSize: 11, fill: chartTickColor }} />
             <Tooltip
               labelFormatter={(l) => formatTime(String(l))}
@@ -169,8 +176,8 @@ export default function Dashboard() {
               itemStyle={{ color: tooltipText }}
             />
             <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 6 }} />
-            <Bar dataKey="allowed" name="Allowed queries" stackId="queries" fill="#2f9e66" maxBarSize={32} />
-            <Bar dataKey="blocked" name="Blocked queries" stackId="queries" fill="#d94f4f" maxBarSize={32} />
+            <Bar dataKey="allowed" name="Allowed queries" stackId="queries" fill="#2f9e66" maxBarSize={56} radius={[0, 0, 4, 4]} />
+            <Bar dataKey="blocked" name="Blocked queries" stackId="queries" fill="#d94f4f" maxBarSize={56} radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
