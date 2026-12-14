@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw, FileSpreadsheet, FileJson2, FileText, Eye, X, Printer } from 'lucide-react'
 import { jsPDF } from 'jspdf'
-import { dashboardApi, DashboardData, LogEntry, logsApi } from '../api/client'
+import { dashboardApi, DashboardData, LogEntry, logsApi, UpstreamAliases } from '../api/client'
 
 interface ReportPayload {
   generatedAt: string
@@ -18,6 +18,8 @@ interface ReportPayload {
   topBlockedDomains: Array<{ domain: string; count: number }>
   topAllowedDomains: Array<{ domain: string; count: number }>
   topClients: Array<{ ip: string; name?: string; count: number }>
+  upstreamUsage: Array<{ upstream: string; label: string; count: number; percent: number }>
+  upstreamQueries: number
   recentLogs: LogEntry[]
 }
 
@@ -37,6 +39,7 @@ export default function Reports() {
   })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [upstreamAliases, setUpstreamAliases] = useState<UpstreamAliases>({})
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null)
   const previewFrameRef = useRef<HTMLIFrameElement>(null)
   const loadRequestId = useRef(0)
@@ -91,6 +94,15 @@ export default function Reports() {
 
   useEffect(() => {
     load('24h')
+  }, [])
+
+  useEffect(() => {
+    logsApi.getUpstreamConfig().then((config) => {
+      setUpstreamAliases({
+        ...config.upstreamAliases,
+        ...Object.fromEntries(config.clientDoHResolvers.map(({ upstream, alias }) => [upstream, alias])),
+      })
+    }).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -171,6 +183,11 @@ export default function Reports() {
     }
   }, [filteredLogs])
 
+  const upstreamUsage = useMemo(
+    () => buildUpstreamUsage(filteredLogs, upstreamAliases),
+    [filteredLogs, upstreamAliases]
+  )
+
   const reportPayload = useMemo<ReportPayload | null>(() => {
     if (!dashboard) return null
     return {
@@ -188,6 +205,8 @@ export default function Reports() {
       topBlockedDomains: topBlockedDomainsInRange,
       topAllowedDomains: topAllowedDomainsInRange,
       topClients: topClientsInRange,
+      upstreamUsage: upstreamUsage.rows,
+      upstreamQueries: upstreamUsage.total,
       recentLogs: filteredLogs,
     }
   }, [
@@ -201,6 +220,7 @@ export default function Reports() {
     topBlockedDomainsInRange,
     topAllowedDomainsInRange,
     topClientsInRange,
+    upstreamUsage,
   ])
 
   const exportJson = () => {
@@ -243,6 +263,7 @@ export default function Reports() {
       topBlockedDomainsInRange,
       topAllowedDomainsInRange,
       topClientsInRange,
+      upstreamUsage: upstreamUsage.rows,
       language: pdfLanguage,
     })
     doc.save(`blocky-report-${range}-${pdfLanguage}-${formatFileDate()}.pdf`)
@@ -262,6 +283,7 @@ export default function Reports() {
       topBlockedDomainsInRange,
       topAllowedDomainsInRange,
       topClientsInRange,
+      upstreamUsage: upstreamUsage.rows,
       language: pdfLanguage,
     })
     if (pdfPreviewUrl) {
@@ -480,6 +502,38 @@ export default function Reports() {
         </div>
       </div>
 
+      <div className="card">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">{labels.upstreamUsage}</h3>
+          <span className="text-xs tabular-nums text-gray-500 dark:text-gray-300">
+            {upstreamUsage.total.toLocaleString(locale)} {labels.upstreamQueries}
+          </span>
+        </div>
+        <p className="mt-1 mb-3 text-xs text-gray-500 dark:text-gray-300">{labels.upstreamUsageHelp}</p>
+        {upstreamUsage.rows.length === 0 ? (
+          <p className="text-sm text-gray-500 dark:text-gray-300">{labels.noDataYet}</p>
+        ) : (
+          <ul className="space-y-3">
+            {upstreamUsage.rows.map((row) => (
+              <li key={row.upstream}>
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate font-medium text-gray-800 dark:text-gray-100" title={row.upstream}>{row.label}</span>
+                  <span className="shrink-0 tabular-nums text-gray-600 dark:text-gray-300">
+                    {row.count.toLocaleString(locale)} · {row.percent.toFixed(1)}%
+                  </span>
+                </div>
+                {row.label !== row.upstream && (
+                  <p className="truncate font-mono text-xs text-gray-500 dark:text-gray-400" title={row.upstream}>{row.upstream}</p>
+                )}
+                <div className="mt-1 h-1.5 w-full rounded bg-gray-100 dark:bg-gray-800">
+                  <div className="h-full rounded bg-primary-600" style={{ width: `${Math.max(1, row.percent)}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       {pdfPreviewUrl && (
         <div className="fixed inset-0 z-50 bg-black/60 p-4 md:p-8">
           <div className="mx-auto h-full max-w-5xl rounded-lg border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900">
@@ -543,6 +597,7 @@ function buildReportPdf(input: {
   topBlockedDomainsInRange: Array<{ domain: string; count: number }>
   topAllowedDomainsInRange: Array<{ domain: string; count: number }>
   topClientsInRange: Array<{ ip: string; name?: string; count: number }>
+  upstreamUsage: Array<{ upstream: string; label: string; count: number; percent: number }>
   language: PdfLanguage
 }) {
   const {
@@ -557,6 +612,7 @@ function buildReportPdf(input: {
     topBlockedDomainsInRange,
     topAllowedDomainsInRange,
     topClientsInRange,
+    upstreamUsage,
     language,
   } = input
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
@@ -705,11 +761,12 @@ function buildReportPdf(input: {
   })
 
   const panelY3 = panelY2 + listPanelHeight + 5
+  const summaryPanelHeight = 60
   drawDataPanel(doc, {
     x: margin,
     y: panelY3,
-    w: contentWidth,
-    h: 60,
+    w: panelWidth,
+    h: summaryPanelHeight,
     title: labels.topClients,
     accent: [37, 99, 235],
     rows: (topClientsInRange.length === 0
@@ -717,6 +774,21 @@ function buildReportPdf(input: {
       : topClientsInRange.slice(0, 10).map((item, index) => ({
           left: `${index + 1}. ${item.name ? `${item.name} (${item.ip})` : item.ip}`,
           right: item.count.toLocaleString(locale),
+        }))),
+  })
+
+  drawDataPanel(doc, {
+    x: margin + panelWidth + panelGap,
+    y: panelY3,
+    w: panelWidth,
+    h: summaryPanelHeight,
+    title: labels.upstreamUsage,
+    accent: [124, 58, 237],
+    rows: (upstreamUsage.length === 0
+      ? [{ left: labels.noData, right: '-' }]
+      : upstreamUsage.slice(0, 10).map((item, index) => ({
+          left: `${index + 1}. ${item.label}`,
+          right: `${item.percent.toFixed(1)}%`,
         }))),
   })
 
@@ -811,6 +883,30 @@ function fitText(doc: jsPDF, text: string, maxWidth: number): string {
   return trimmed.length > 0 ? `${trimmed}...` : '...'
 }
 
+export function buildUpstreamUsage(
+  logs: LogEntry[],
+  aliases: UpstreamAliases = {},
+): { total: number; rows: Array<{ upstream: string; label: string; count: number; percent: number }> } {
+  const counts = new Map<string, number>()
+  for (const entry of logs) {
+    const upstream = entry.upstream?.trim()
+    if (!upstream) continue
+    counts.set(upstream, (counts.get(upstream) ?? 0) + 1)
+  }
+
+  const total = [...counts.values()].reduce((sum, value) => sum + value, 0)
+  const rows = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([upstream, count]) => ({
+      upstream,
+      label: aliases[upstream]?.trim() || upstream,
+      count,
+      percent: total === 0 ? 0 : (count / total) * 100,
+    }))
+
+  return { total, rows }
+}
+
 function buildTopDomainCounts(
   logs: LogEntry[],
   predicate: (entry: LogEntry) => boolean,
@@ -852,6 +948,7 @@ function getPdfLabels(language: PdfLanguage) {
       topAllowedDomains: 'โดเมนที่อนุญาตสูงสุด',
       topBlockedByType: 'การบล็อกสูงสุดตามชนิดเรคคอร์ด',
       topClients: 'ไคลเอนต์สูงสุด',
+      upstreamUsage: 'สัดส่วนการใช้งาน Upstream',
       noData: 'ไม่มีข้อมูล',
       totalInRange: 'คำขอในช่วงเวลา',
       blockedInRange: 'บล็อกในช่วงเวลา',
@@ -879,6 +976,7 @@ function getPdfLabels(language: PdfLanguage) {
     topAllowedDomains: 'Top Allowed Domains',
     topBlockedByType: 'Top Blocked by Record Type',
     topClients: 'Top Clients',
+    upstreamUsage: 'Upstream Usage',
     noData: 'No data',
     totalInRange: 'Total In Range',
     blockedInRange: 'Blocked In Range',
@@ -953,6 +1051,9 @@ function getUiLabels(language: PdfLanguage) {
       topBlockedDomains: 'โดเมนที่ถูกบล็อกสูงสุด',
       topAllowedDomains: 'โดเมนที่อนุญาตสูงสุด',
       topClients: 'ไคลเอนต์สูงสุด',
+      upstreamUsage: 'การใช้งาน Upstream',
+      upstreamUsageHelp: 'สัดส่วนของคำขอที่ส่งไปแต่ละ upstream (ไม่นับคำขอที่ไม่มีการส่งออก เช่น ถูกบล็อกหรือตอบจากแคช)',
+      upstreamQueries: 'คำขอที่ส่งผ่าน upstream',
       noDataYet: 'ยังไม่มีข้อมูล',
       pdfPreview: 'พรีวิว PDF',
       print: 'พิมพ์',
@@ -1006,6 +1107,9 @@ function getUiLabels(language: PdfLanguage) {
     topBlockedDomains: 'Top Blocked Domains',
     topAllowedDomains: 'Top Allowed Domains',
     topClients: 'Top Clients',
+    upstreamUsage: 'Upstream Usage',
+    upstreamUsageHelp: 'Share of queries sent to each upstream. Queries without an upstream (blocked or cached) are excluded.',
+    upstreamQueries: 'Queries sent upstream',
     noDataYet: 'No data yet',
     pdfPreview: 'PDF Preview',
     print: 'Print',

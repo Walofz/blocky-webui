@@ -13,7 +13,7 @@ A management web interface for [Blocky](https://0xerr0r.github.io/blocky/) — a
 | **Groups** | Client groups mapped to one or more ads profiles (by client IP/range), with optional client labels |
 | **Custom DNS** | Manage A, AAAA, CNAME records with validation (CNAME loop detection) and test DNS lookups against Blocky |
 | **Realtime Logs** | SSE-streamed DNS query log with domain/client/group/action filters, quick allowlisting, and upstream health checks |
-| **Reports** | Generate quick operational snapshots, filter by time window, preview/print PDF, and export report data as JSON/CSV/PDF (Thai/English) |
+| **Reports** | Generate quick operational snapshots, filter by time window, preview/print PDF, and export report data as JSON/CSV/PDF (Thai/English), including per-upstream query share |
 | **Config History** | Automatically retain the 50 latest pre-save snapshots and restore a previous `custom.yaml` |
 
 ---
@@ -200,7 +200,7 @@ CONFIG_DIR=/etc/blocky npm run dev
 
 - Dark mode is available via the theme toggle in the sidebar and persists to `localStorage` (`blocky-ui-theme`).
 - Mobile view includes a top bar with menu + theme toggle for quick access.
-- Report exports are available in the **Reports** page (JSON snapshot + CSV logs export + branded PDF summary), with range filters for last 1h/24h/7d/all loaded logs.
+- Report exports are available in the **Reports** page (JSON snapshot + CSV logs export + branded PDF summary), with range filters for last 1h/24h/7d/all loaded logs. Reports include an **Upstream usage** breakdown: query count and percentage per upstream for the selected range, using the resolver aliases from Upstream DNS; queries answered from cache or blocked (no upstream) are excluded from the percentage.
 - PDF preview supports direct printing from the preview modal.
 - PDF exports support Thai and English language selection.
 - Reports screen labels also switch Thai/English from the same language selector for one-click consistency.
