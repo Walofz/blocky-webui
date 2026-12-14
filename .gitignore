@@ -10,3 +10,4 @@ dist/
 *.log
 config/config.generated.yaml
 /config/logs.sqlite
+/config/history/
