@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw, FileSpreadsheet, FileJson2, FileText, Eye, X, Printer } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import { dashboardApi, DashboardData, LogEntry, logsApi, UpstreamAliases } from '../api/client'
+import { resolveUpstreamAlias } from '../utils/upstreamAlias'
 
 interface ReportPayload {
   generatedAt: string
@@ -899,7 +900,7 @@ export function buildUpstreamUsage(
     .sort((a, b) => b[1] - a[1])
     .map(([upstream, count]) => ({
       upstream,
-      label: aliases[upstream]?.trim() || upstream,
+      label: resolveUpstreamAlias(upstream, aliases) || upstream,
       count,
       percent: total === 0 ? 0 : (count / total) * 100,
     }))

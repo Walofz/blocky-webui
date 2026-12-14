@@ -34,4 +34,15 @@ describe('buildUpstreamUsage', () => {
   it('returns an empty result when no query reached an upstream', () => {
     expect(buildUpstreamUsage([entry(undefined)])).toEqual({ total: 0, rows: [] })
   })
+
+  it('resolves a DoT alias when the log omits the default port', () => {
+    const usage = buildUpstreamUsage(
+      [entry('tcp-tls:dns.google'), entry('tcp-tls:dns.google')],
+      { 'tcp-tls:dns.google:853': 'ggDNS (DoT)' },
+    )
+
+    expect(usage.rows).toEqual([
+      { upstream: 'tcp-tls:dns.google', label: 'ggDNS (DoT)', count: 2, percent: 100 },
+    ])
+  })
 })

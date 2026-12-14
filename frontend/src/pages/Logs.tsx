@@ -3,6 +3,7 @@ import { Wifi, WifiOff, Eraser, ShieldCheck, ShieldOff } from 'lucide-react'
 import clsx from 'clsx'
 import { useLogStream } from '../hooks/useLogStream'
 import { adsProfilesApi, dnsApi, logsApi, AdsProfile, LogEntry, UpstreamAliases } from '../api/client'
+import { resolveUpstreamAlias } from '../utils/upstreamAlias'
 
 interface Filters {
   domain: string
@@ -12,21 +13,10 @@ interface Filters {
 }
 
 export function formatUpstreamLabel(upstream: string, aliases: UpstreamAliases): string {
-  const exactAlias = aliases[upstream]?.trim()
-  if (exactAlias) return exactAlias
+  const matchedAlias = resolveUpstreamAlias(upstream, aliases)
+  if (matchedAlias) return matchedAlias
 
   const dot = /^tcp-tls:(\[[^\]]+\]|[^:]+)(?::(\d+))?$/i.exec(upstream)
-  if (dot) {
-    const normalizeDot = (value: string) => {
-      const match = /^tcp-tls:(\[[^\]]+\]|[^:]+)(?::(\d+))?$/i.exec(value)
-      if (!match) return undefined
-      const host = match[1].replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '')
-      return `${host}:${match[2] ?? '853'}`
-    }
-    const normalizedUpstream = normalizeDot(upstream)
-    const matchedAlias = Object.entries(aliases).find(([configured]) => normalizeDot(configured) === normalizedUpstream)?.[1].trim()
-    if (matchedAlias) return matchedAlias
-  }
 
   if (/^https:\/\//i.test(upstream)) {
     try {
