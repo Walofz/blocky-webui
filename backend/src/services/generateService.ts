@@ -155,12 +155,13 @@ export function generateBlockyConfig(custom: CustomConfig, configDir: string): s
       ? {
           upstreams: {
             ...(base.upstreams ?? {}),
+            ...(custom.upstreamStrategy ? { strategy: custom.upstreamStrategy } : {}),
             groups: {
               ...(base.upstreams?.groups ?? {}),
               ...(custom.upstreams.length > 0 ? { default: custom.upstreams } : {}),
               ...Object.fromEntries(custom.upstreamRoutes.map((route) => [
                 route.client,
-                [route.upstream],
+                route.upstreams,
               ])),
             },
           },

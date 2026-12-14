@@ -5,7 +5,7 @@ import tls from 'tls'
 import path from 'path'
 import { Resolver } from 'dns/promises'
 import { loadCustomConfig, saveCustomConfig } from '../config/loader'
-import { BootstrapDnsSchema, ClientDoHResolversSchema, UpstreamAliasesSchema, UpstreamRoutesSchema, UpstreamSchema } from '../config/schema'
+import { BootstrapDnsSchema, ClientDoHResolversSchema, UpstreamAliasesSchema, UpstreamRoutesSchema, UpstreamSchema, UpstreamStrategySchema } from '../config/schema'
 import { getRecentLogs, streamLogsSSE, clearLogs } from '../services/logService'
 import { queryPersistedLogs, clearPersistedLogs } from '../services/logStore'
 import { triggerBlockyReload } from '../services/blockyService'
@@ -164,6 +164,7 @@ router.get('/upstreams', (_req: Request, res: Response) => {
   const config = loadCustomConfig()
   res.json({
     upstreams: config.upstreams ?? [],
+    upstreamStrategy: config.upstreamStrategy,
     clientDoHResolvers: config.clientDoHResolvers ?? [],
     upstreamRoutes: config.upstreamRoutes ?? [],
     upstreamAliases: config.upstreamAliases ?? {},
@@ -197,7 +198,13 @@ router.put('/upstreams', async (req: Request, res: Response, next: NextFunction)
     const clientDoHResolvers = req.body?.clientDoHResolvers === undefined
       ? config.clientDoHResolvers
       : ClientDoHResolversSchema.parse(req.body.clientDoHResolvers)
+    const upstreamStrategy = req.body?.upstreamStrategy === undefined
+      ? config.upstreamStrategy
+      : req.body.upstreamStrategy === null || req.body.upstreamStrategy === ''
+        ? undefined
+        : UpstreamStrategySchema.parse(req.body.upstreamStrategy)
     config.upstreams = upstreams
+    config.upstreamStrategy = upstreamStrategy
     config.clientDoHResolvers = clientDoHResolvers
     config.upstreamRoutes = upstreamRoutes
     config.upstreamAliases = Object.fromEntries(
@@ -206,7 +213,7 @@ router.put('/upstreams', async (req: Request, res: Response, next: NextFunction)
     config.bootstrapDns = bootstrapDns
     saveCustomConfig(config)
     const reload = await triggerBlockyReload()
-    res.json({ upstreams, clientDoHResolvers, upstreamRoutes, upstreamAliases: config.upstreamAliases, bootstrapDns, reload })
+    res.json({ upstreams, upstreamStrategy, clientDoHResolvers, upstreamRoutes, upstreamAliases: config.upstreamAliases, bootstrapDns, reload })
   } catch (err) {
     next(err)
   }

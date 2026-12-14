@@ -27,8 +27,9 @@ interface CustomConfig {
   adsProfiles: Array<{ name: string; type?: 'block' | 'allow'; blocklists?: string[]; allowlists?: string[] }>
   groups: Array<{ name: string; adsProfiles?: string[]; adsProfile?: string; clients: string[] }>
   upstreams?: string[]
+  upstreamStrategy?: 'parallel_best' | 'random' | 'strict'
   clientDoHResolvers?: Array<{ upstream: string; alias: string }>
-  upstreamRoutes?: Array<{ client: string; upstream: string }>
+  upstreamRoutes?: Array<{ client: string; upstream?: string; upstreams?: string[] }>
   bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
   statisticsEnabled?: boolean
   dnsRecords: Array<
@@ -228,10 +229,20 @@ function main() {
       ? {
           upstreams: {
             ...(base.upstreams ?? {}),
+            ...(custom.upstreamStrategy ? { strategy: custom.upstreamStrategy } : {}),
             groups: {
               ...(base.upstreams?.groups ?? {}),
               ...(custom.upstreams?.length ? { default: custom.upstreams } : {}),
-              ...Object.fromEntries((custom.upstreamRoutes ?? []).map((route) => [route.client, [route.upstream]])),
+              ...Object.fromEntries((custom.upstreamRoutes ?? [])
+                .map((route) => {
+                  const upstreams = Array.isArray(route.upstreams) && route.upstreams.length > 0
+                    ? route.upstreams
+                    : typeof route.upstream === 'string' && route.upstream.trim()
+                      ? [route.upstream.trim()]
+                      : []
+                  return [route.client, upstreams] as const
+                })
+                .filter(([, upstreams]) => upstreams.length > 0)),
             },
           },
         }

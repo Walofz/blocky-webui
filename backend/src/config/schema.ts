@@ -90,19 +90,36 @@ function isClientIpOrCidr(value: string): boolean {
   return /^\d+$/.test(prefixText) && Number.isInteger(prefix) && prefix >= 0 && prefix <= (version === 4 ? 32 : 128)
 }
 
-export const UpstreamRouteSchema = z.object({
-  client: z.string().trim().min(1).refine(isClientIpOrCidr, 'Client must be an IP address or CIDR subnet'),
-  upstream: UpstreamEntrySchema,
-})
+export const UpstreamRouteSchema = z.preprocess(
+  (value) => {
+    if (!value || typeof value !== 'object') return value
+    const route = value as { upstream?: unknown; upstreams?: unknown }
+    if (route.upstreams === undefined && typeof route.upstream === 'string' && route.upstream.trim()) {
+      return { ...route, upstreams: [route.upstream] }
+    }
+    return value
+  },
+  z.object({
+    client: z.string().trim().min(1).refine(isClientIpOrCidr, 'Client must be an IP address or CIDR subnet'),
+    upstreams: z
+      .array(UpstreamEntrySchema)
+      .min(1, 'Add at least one resolver')
+      .max(5, 'A client can use at most 5 resolvers')
+      .transform((items) => Array.from(new Set(items))),
+  }),
+)
 export const UpstreamRoutesSchema = z.array(UpstreamRouteSchema).max(128, 'At most 128 client upstream rules are allowed')
 export type UpstreamRoute = z.infer<typeof UpstreamRouteSchema>
 
 export const ClientDoHResolverSchema = z.object({
-  upstream: z.string().trim().url().refine((value) => new URL(value).protocol === 'https:', 'Routing-only resolver must use HTTPS'),
+  upstream: UpstreamEntrySchema,
   alias: z.string().trim().min(1, 'Alias is required').max(40, 'Alias must be 40 characters or fewer'),
 })
-export const ClientDoHResolversSchema = z.array(ClientDoHResolverSchema).max(32, 'At most 32 routing-only DoH resolvers are allowed')
+export const ClientDoHResolversSchema = z.array(ClientDoHResolverSchema).max(32, 'At most 32 routing-only resolvers are allowed')
 export type ClientDoHResolver = z.infer<typeof ClientDoHResolverSchema>
+
+export const UpstreamStrategySchema = z.enum(['parallel_best', 'random', 'strict'])
+export type UpstreamStrategy = z.infer<typeof UpstreamStrategySchema>
 
 export const UpstreamAliasesSchema = z.record(
   z.string().trim().min(1),
@@ -208,6 +225,7 @@ export const CustomConfigSchema = z.object({
   groups: z.array(GroupSchema).default([]),
   clientNames: z.record(z.string().trim().min(1)).default({}),
   upstreams: UpstreamSchema.default([]),
+  upstreamStrategy: UpstreamStrategySchema.optional(),
   clientDoHResolvers: ClientDoHResolversSchema.default([]),
   upstreamRoutes: UpstreamRoutesSchema.default([]),
   upstreamAliases: UpstreamAliasesSchema.default({}),
@@ -230,10 +248,10 @@ export function validateCustomConfig(config: CustomConfig): string[] {
   const routingOnlyUpstreams = new Set<string>()
   for (const resolver of config.clientDoHResolvers) {
     if (defaultUpstreams.has(resolver.upstream)) {
-      errors.push(`Routing-only DoH resolver "${resolver.upstream}" must not also be in the default resolver list`)
+      errors.push(`Routing-only resolver "${resolver.upstream}" must not also be in the default resolver list`)
     }
     if (routingOnlyUpstreams.has(resolver.upstream)) {
-      errors.push(`Duplicate routing-only DoH resolver: "${resolver.upstream}"`)
+      errors.push(`Duplicate routing-only resolver: "${resolver.upstream}"`)
     }
     routingOnlyUpstreams.add(resolver.upstream)
   }
@@ -243,8 +261,10 @@ export function validateCustomConfig(config: CustomConfig): string[] {
       errors.push(`Duplicate upstream client rule: "${route.client}"`)
     }
     seenUpstreamClients.add(route.client)
-    if (!defaultUpstreams.has(route.upstream) && !routingOnlyUpstreams.has(route.upstream)) {
-      errors.push(`Upstream client rule "${route.client}" references an unconfigured resolver`)
+    for (const upstream of route.upstreams) {
+      if (!defaultUpstreams.has(upstream) && !routingOnlyUpstreams.has(upstream)) {
+        errors.push(`Upstream client rule "${route.client}" references an unconfigured resolver "${upstream}"`)
+      }
     }
   }
 

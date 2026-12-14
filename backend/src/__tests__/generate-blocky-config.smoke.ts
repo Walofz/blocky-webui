@@ -56,10 +56,11 @@ function main() {
       },
     ],
     upstreams: ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'],
+    upstreamStrategy: 'strict',
     clientDoHResolvers: [{ upstream: 'https://unused.example/dns-query', alias: 'Unused DoH' }],
     upstreamRoutes: [
-      { client: '192.168.0.0/24', upstream: 'https://dns.google/dns-query' },
-      { client: '192.168.0.5', upstream: 'tcp-tls:1.1.1.1:853' },
+      { client: '192.168.0.0/24', upstreams: ['https://dns.google/dns-query'] },
+      { client: '192.168.0.5', upstreams: ['tcp-tls:1.1.1.1:853', 'https://dns.google/dns-query'] },
     ],
     bootstrapDns: [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8'] }],
     statisticsEnabled: true,
@@ -92,7 +93,7 @@ function main() {
       allowlists?: Record<string, string[]>
       clientGroupsBlock?: Record<string, string[]>
     }
-    upstreams?: { groups?: Record<string, string[]> }
+    upstreams?: { strategy?: string; groups?: Record<string, string[]> }
     bootstrapDns?: Array<{ upstream?: string; ips?: string[] }>
     statistics?: { enable?: boolean }
   }
@@ -113,9 +114,10 @@ function main() {
   assert(!subnetEntries.includes('192.168.20.0/24'), 'overlapping CIDR should be rewritten instead of kept verbatim')
   assert(subnetEntries.length > 0, 'overlapping CIDR should be split into one or more narrower ranges')
   assert(!subnetEntries.some((identifier) => identifier.includes('/') && ipv4InCidr('192.168.20.240', identifier)), 'split CIDRs must not include the exception IP')
+  assert.strictEqual(generated.upstreams?.strategy, 'strict')
   assert.deepStrictEqual(generated.upstreams?.groups?.default, ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
   assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.0/24'], ['https://dns.google/dns-query'])
-  assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.5'], ['tcp-tls:1.1.1.1:853'])
+  assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.5'], ['tcp-tls:1.1.1.1:853', 'https://dns.google/dns-query'])
   assert(!generated.upstreams?.groups?.['https://unused.example/dns-query'], 'unused routing DoH must not create an upstream group')
   assert.deepStrictEqual(generated.bootstrapDns, [{ upstream: 'tcp-tls:dns.google:853', ips: ['8.8.8.8'] }])
   assert.strictEqual(generated.statistics?.enable, true)

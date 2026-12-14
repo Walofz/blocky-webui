@@ -60,11 +60,12 @@ function main() {
       { upstream: 'https://unused.example/dns-query', alias: 'Unused DoH' },
     ],
     upstreamRoutes: [
-      { client: '192.168.0.0/24', upstream: 'https://dns.google/dns-query' },
-      { client: '192.168.0.5', upstream: 'tcp-tls:1.1.1.1:853' },
-      { client: '192.168.0.10', upstream: 'https://doh-only.example/dns-query' },
+      { client: '192.168.0.0/24', upstreams: ['https://dns.google/dns-query'] },
+      { client: '192.168.0.5', upstreams: ['tcp-tls:1.1.1.1:853', 'https://dns.google/dns-query'] },
+      { client: '192.168.0.10', upstreams: ['https://doh-only.example/dns-query'] },
     ],
     upstreamAliases: {},
+    upstreamStrategy: 'strict',
     statisticsEnabled: false,
     bootstrapDns: [
       { upstream: 'https://1.1.1.1/dns-query' },
@@ -83,7 +84,7 @@ function main() {
       allowlists?: Record<string, string[]>
       clientGroupsBlock?: Record<string, string[]>
     }
-    upstreams?: { groups?: Record<string, string[]> }
+    upstreams?: { strategy?: string; groups?: Record<string, string[]> }
     bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
     statistics?: { enable?: boolean }
   }
@@ -93,9 +94,10 @@ function main() {
   assert(!generated.blocking.allowlists?.['allow-empty'], 'empty allow profile should not be generated under allowlists')
   assert.deepStrictEqual(generated.blocking.clientGroupsBlock?.['127.0.0.1'], ['ads-basic', 'allow-empty', 'allow-pr'])
   assert.strictEqual(generated.blocking.allowlists?.['allow-pr'][0], 'pornhub.com\npornhub.org\n')
+  assert.strictEqual(generated.upstreams?.strategy, 'strict')
   assert.deepStrictEqual(generated.upstreams?.groups?.default, ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
   assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.0/24'], ['https://dns.google/dns-query'])
-  assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.5'], ['tcp-tls:1.1.1.1:853'])
+  assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.5'], ['tcp-tls:1.1.1.1:853', 'https://dns.google/dns-query'])
   assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.10'], ['https://doh-only.example/dns-query'])
   assert(!generated.upstreams?.groups?.['https://unused.example/dns-query'], 'unused routing DoH must not create an upstream group')
   assert.deepStrictEqual(generated.bootstrapDns, custom.bootstrapDns)
