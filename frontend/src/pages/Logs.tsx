@@ -81,7 +81,10 @@ export default function Logs() {
 
   useEffect(() => {
     logsApi.getUpstreamConfig().then((config) => {
-      setUpstreamAliases(config.upstreamAliases)
+      setUpstreamAliases({
+        ...config.upstreamAliases,
+        ...Object.fromEntries(config.clientDoHResolvers.map(({ upstream, alias }) => [upstream, alias])),
+      })
     }).catch(() => undefined)
   }, [])
 

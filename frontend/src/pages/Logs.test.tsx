@@ -11,7 +11,7 @@ vi.mock('../hooks/useLogStream', () => ({
       timestamp: new Date().toISOString(),
       clientIP: '192.168.1.10',
       domain: 'very-long-subdomain-name-that-should-not-resize-the-table.example.com',
-      upstream: 'https://cloudflare-dns.com/dns-query',
+      upstream: 'https://d.adguard-dns.com/dns-query',
       status: 'RESOLVED',
       action: 'allow' as const,
     }],
@@ -55,7 +55,7 @@ beforeEach(() => {
   })
   vi.mocked(logsApi.getUpstreamConfig).mockResolvedValue({
     upstreams: ['https://cloudflare-dns.com/dns-query'],
-    clientDoHResolvers: [],
+    clientDoHResolvers: [{ upstream: 'https://d.adguard-dns.com/dns-query', alias: 'AdGuard Family' }],
     upstreamRoutes: [],
     upstreamAliases: { 'https://cloudflare-dns.com/dns-query': 'Family DNS' },
     bootstrapDns: [],
@@ -85,11 +85,11 @@ describe('Logs history pagination', () => {
     expect(screen.getByTestId('log-table-scroll')).toHaveClass('h-[832px]', 'overflow-auto')
   })
 
-  it('shows the configured alias instead of a long upstream URL', async () => {
+  it('shows the routing-only DoH alias instead of a long upstream URL', async () => {
     render(<Logs />)
 
-    const alias = await screen.findByText('Family DNS')
-    expect(alias.closest('td')).toHaveAttribute('title', 'https://cloudflare-dns.com/dns-query')
+    const alias = await screen.findByText('AdGuard Family')
+    expect(alias.closest('td')).toHaveAttribute('title', 'https://d.adguard-dns.com/dns-query')
   })
 
   it('shows 200 rows per page and navigates to the next page', async () => {
