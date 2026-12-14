@@ -8,7 +8,7 @@ A management web interface for [Blocky](https://0xerr0r.github.io/blocky/) — a
 
 | Page | Description |
 |------|-------------|
-| **Dashboard** | Query stats, block rate, top blocked domains, top clients, timeline chart (1h/24h/7d), group health, system status |
+| **Dashboard** | Query stats, block rate, top blocked domains, top clients, timeline chart (1h/24h/7d), group health, system status, Blocky version / update check against GitHub releases |
 | **Ads Profiles** | Named profiles mapping to Blocky definitions (URL/path/domain/regex/inline), selectable as blocklist or allowlist |
 | **Groups** | Client groups mapped to one or more ads profiles (by client IP/range), with optional client labels |
 | **Custom DNS** | Manage A, AAAA, CNAME records with validation (CNAME loop detection) and test DNS lookups against Blocky |
@@ -79,6 +79,7 @@ Open **http://localhost** in your browser.
 | `WEBUI_PORT` | `80` | Host port to expose the frontend on |
 | `CORS_ORIGIN` | `http://localhost` | CORS origin for the backend |
 | `WEBUI_AUTH_TOKEN` | *(unset)* | Optional shared API token. When set, the frontend prompts for it and keeps it for the current browser tab |
+| `GITHUB_TOKEN` | *(unset)* | Optional GitHub token used by the Blocky version check to avoid the GitHub API rate limit |
 
 ### Services
 
@@ -193,6 +194,9 @@ CONFIG_DIR=/etc/blocky npm run dev
 | `LOG_DB_PATH` | `$CONFIG_DIR/logs.sqlite` | SQLite database file used to persist DNS query logs for historical queries |
 | `CORS_ORIGIN` | `http://localhost:3000` | Allowed CORS origin |
 | `AUTH_TOKEN` | *(unset)* | Optional bearer token required for `/api/*` and `/events/*` when set |
+| `BLOCKY_VERSION` | *(auto-detected)* | Optional version override for the Blocky update check. By default the backend reads the version from Blocky's HTTP page or the Docker image label. |
+| `GITHUB_TOKEN` | *(unset)* | Optional GitHub token used to check the latest Blocky release without hitting the unauthenticated API rate limit |
+| `BLOCKY_GITHUB_REPO` | `0xERR0R/blocky` | GitHub repository used for the latest Blocky release check |
 
 ---
 
@@ -200,6 +204,7 @@ CONFIG_DIR=/etc/blocky npm run dev
 
 - Dark mode is available via the theme toggle in the sidebar and persists to `localStorage` (`blocky-ui-theme`).
 - Font size (87.5%–137.5%) can be adjusted with the A-/A+ controls in the sidebar and persists to `localStorage` (`blocky-ui-font-size`).
+- The Dashboard **Blocky DNS Version** card compares the running Blocky version with the latest GitHub release. Click **Check now** to refresh (results are cached for 30 minutes). When an update is available, the card shows the release link and the `docker compose pull blocky && docker compose up -d blocky` command.
 - Mobile view includes a top bar with menu + theme toggle for quick access.
 - Report exports are available in the **Reports** page (JSON snapshot + CSV logs export + branded PDF summary), with range filters for last 1h/24h/7d/all loaded logs. Reports include an **Upstream usage** breakdown: query count and percentage per upstream for the selected range, using the resolver aliases from Upstream DNS; queries answered from cache or blocked (no upstream) are excluded from the percentage.
 - PDF preview supports direct printing from the preview modal.
@@ -363,6 +368,7 @@ blocky-webui/
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/dashboard` | Full dashboard payload |
+| GET | `/api/version` | Current Blocky version vs latest GitHub release (`?refresh=true` bypasses the release cache) |
 
 ### Config Backup
 | Method | Path | Description |

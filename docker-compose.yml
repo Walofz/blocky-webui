@@ -27,6 +27,8 @@ services:
       BLOCKY_CONTAINER: blocky
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
       AUTH_TOKEN: ${WEBUI_AUTH_TOKEN:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      BLOCKY_VERSION: ${BLOCKY_VERSION:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

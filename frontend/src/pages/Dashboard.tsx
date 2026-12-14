@@ -4,6 +4,7 @@ import {
 } from 'recharts'
 import { RefreshCw, ShieldOff, ShieldCheck, Activity, Database } from 'lucide-react'
 import { dashboardApi, DashboardData } from '../api/client'
+import BlockyVersionCard from '../components/BlockyVersionCard'
 import clsx from 'clsx'
 
 type TimeRange = '24h' | '7d'
@@ -281,6 +282,8 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      <BlockyVersionCard />
     </div>
   )
 }

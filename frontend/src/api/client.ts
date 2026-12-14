@@ -217,6 +217,21 @@ export interface ListStatisticsSettings {
   reload?: { ok: boolean; message: string }
 }
 
+export interface BlockyVersionInfo {
+  currentVersion: string | null
+  currentVersionSource: 'env' | 'blocky' | 'docker' | null
+  currentVersionError: string | null
+  latestVersion: string | null
+  latestReleaseName: string | null
+  releaseUrl: string | null
+  publishedAt: string | null
+  updateAvailable: boolean | null
+  checkedAt: string
+  cached: boolean
+  latestReleaseError: string | null
+  updateCommand: string
+}
+
 // ─── Ads Profiles ─────────────────────────────────────────────────────────────
 
 export const adsProfilesApi = {
@@ -336,6 +351,13 @@ export const configApi = {
 
 export const dashboardApi = {
   get: () => api.get<DashboardData>('/dashboard').then((r) => r.data),
+}
+
+// ─── Version ──────────────────────────────────────────────────────────────────
+
+export const blockyVersionApi = {
+  get: (refresh = false) =>
+    api.get<BlockyVersionInfo>('/version', { params: refresh ? { refresh: 'true' } : undefined }).then((r) => r.data),
 }
 
 export default api

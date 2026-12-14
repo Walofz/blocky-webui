@@ -11,6 +11,7 @@ import listFilesRouter from './routes/listFiles'
 import configRouter from './routes/config'
 import clientsRouter from './routes/clients'
 import listUpdatesRouter from './routes/listUpdates'
+import versionRouter from './routes/version'
 import { startDemoLogs } from './services/logService'
 import { startLogIngest } from './services/logIngest'
 import { initLogStore } from './services/logStore'
@@ -42,6 +43,7 @@ app.use('/api/logs', logsRouter)
 app.use('/api/dashboard', dashboardRouter)
 app.use('/api/list-files', listFilesRouter)
 app.use('/api/list-updates', listUpdatesRouter)
+app.use('/api/version', versionRouter)
 
 // SSE logs stream is also accessible at /events/logs for convenience
 app.get('/events/logs', (req, res) => {
