@@ -15,6 +15,7 @@ import {
   ShieldCheck as BrandShield,
 } from 'lucide-react'
 import clsx from 'clsx'
+import { useTheme } from '../theme/ThemeContext'
 
 const navGroups = [
   {
@@ -51,6 +52,14 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ isDarkMode, toggleTheme, isOpen, onClose }: SidebarProps) {
+  const {
+    fontSizePercent,
+    canDecreaseFontSize,
+    canIncreaseFontSize,
+    decreaseFontSize,
+    increaseFontSize,
+  } = useTheme()
+
   return (
     <aside
       className={clsx(
@@ -78,7 +87,7 @@ export default function Sidebar({ isDarkMode, toggleTheme, isOpen, onClose }: Si
       <nav aria-label="Main navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
         {navGroups.map(({ label: groupLabel, items }) => (
           <section key={groupLabel} aria-label={groupLabel}>
-            <h2 className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+            <h2 className="mb-2 px-3 text-[0.6875rem] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
               {groupLabel}
             </h2>
             <div className="space-y-1">
@@ -105,6 +114,35 @@ export default function Sidebar({ isDarkMode, toggleTheme, isOpen, onClose }: Si
           </section>
         ))}
       </nav>
+
+      <div className="border-t border-gray-200 px-5 py-3 dark:border-gray-800">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-gray-500 dark:text-gray-400">Font size</span>
+          <div className="flex items-center gap-1" role="group" aria-label="Font size">
+            <button
+              type="button"
+              onClick={decreaseFontSize}
+              disabled={!canDecreaseFontSize}
+              aria-label="Decrease font size"
+              className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+            >
+              A-
+            </button>
+            <span className="w-11 text-center text-xs tabular-nums text-gray-500 dark:text-gray-400" aria-live="polite">
+              {fontSizePercent}%
+            </span>
+            <button
+              type="button"
+              onClick={increaseFontSize}
+              disabled={!canIncreaseFontSize}
+              aria-label="Increase font size"
+              className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+            >
+              A+
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div className="border-t border-gray-200 px-5 py-3 text-xs text-gray-400 dark:border-gray-800 dark:text-gray-500">
         Blocky WebUI v1.0

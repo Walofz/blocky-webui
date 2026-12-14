@@ -159,9 +159,9 @@ export default function Dashboard() {
               interval={range === '24h' ? 2 : 3}
               minTickGap={16}
               tickLine={false}
-              tick={{ fontSize: 11, fill: chartTickColor }}
+              tick={{ fontSize: '0.6875rem', fill: chartTickColor }}
             />
-            <YAxis tickFormatter={(value) => countFormatter.format(Number(value))} tick={{ fontSize: 11, fill: chartTickColor }} />
+            <YAxis tickFormatter={(value) => countFormatter.format(Number(value))} tick={{ fontSize: '0.6875rem', fill: chartTickColor }} />
             <Tooltip
               cursor={false}
               labelFormatter={(l) => formatTime(String(l))}
@@ -176,7 +176,7 @@ export default function Dashboard() {
               labelStyle={{ color: tooltipText }}
               itemStyle={{ color: tooltipText }}
             />
-            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 6 }} />
+            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: '0.75rem', paddingTop: 6 }} />
             <Bar dataKey="allowed" name="Allowed queries" fill="#2f9e66" maxBarSize={28} radius={[4, 4, 0, 0]} />
             <Bar dataKey="blocked" name="Blocked queries" fill="#d94f4f" maxBarSize={28} radius={[4, 4, 0, 0]} />
           </BarChart>

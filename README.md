@@ -199,6 +199,7 @@ CONFIG_DIR=/etc/blocky npm run dev
 ## UI Notes
 
 - Dark mode is available via the theme toggle in the sidebar and persists to `localStorage` (`blocky-ui-theme`).
+- Font size (87.5%–137.5%) can be adjusted with the A-/A+ controls in the sidebar and persists to `localStorage` (`blocky-ui-font-size`).
 - Mobile view includes a top bar with menu + theme toggle for quick access.
 - Report exports are available in the **Reports** page (JSON snapshot + CSV logs export + branded PDF summary), with range filters for last 1h/24h/7d/all loaded logs. Reports include an **Upstream usage** breakdown: query count and percentage per upstream for the selected range, using the resolver aliases from Upstream DNS; queries answered from cache or blocked (no upstream) are excluded from the percentage.
 - PDF preview supports direct printing from the preview modal.
