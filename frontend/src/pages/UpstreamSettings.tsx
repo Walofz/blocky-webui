@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Activity, Plus, Save, Trash2 } from 'lucide-react'
-import { BootstrapDnsEntry, ClientDoHResolver, logsApi, UpstreamAliases, UpstreamHealth, UpstreamRoute } from '../api/client'
+import { Activity, Plus, Save, Trash2, X } from 'lucide-react'
+import { BootstrapDnsEntry, ClientDoHResolver, logsApi, UpstreamAliases, UpstreamHealth, UpstreamRoute, UpstreamStrategy } from '../api/client'
 
 const UPSTREAM_PRESETS = [
   'https://cloudflare-dns.com/dns-query',
@@ -27,6 +27,16 @@ function defaultAlias(upstream: string): string {
   return upstream
 }
 
+function isSupportedUpstream(value: string): boolean {
+  if (/^(?:(?:tcp\+udp|udp|tcp):)?(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?$/.test(value)) return true
+  if (/^tcp-tls:[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(value)) return true
+  try {
+    return new URL(value).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 function getErrorMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'response' in error) {
     const response = (error as { response?: { data?: { error?: string; details?: string[] } } }).response
@@ -37,6 +47,7 @@ function getErrorMessage(error: unknown): string {
 
 export default function UpstreamSettings() {
   const [upstreams, setUpstreams] = useState<string[]>([])
+  const [upstreamStrategy, setUpstreamStrategy] = useState<UpstreamStrategy | ''>('')
   const [clientDoHResolvers, setClientDoHResolvers] = useState<ClientDoHResolver[]>([])
   const [upstreamRoutes, setUpstreamRoutes] = useState<UpstreamRoute[]>([])
   const [aliases, setAliases] = useState<UpstreamAliases>({})
@@ -59,6 +70,7 @@ export default function UpstreamSettings() {
   useEffect(() => {
     logsApi.getUpstreamConfig().then((config) => {
       setUpstreams(config.upstreams)
+      setUpstreamStrategy(config.upstreamStrategy ?? '')
       setClientDoHResolvers(config.clientDoHResolvers)
       setUpstreamRoutes(config.upstreamRoutes)
       setAliases(config.upstreamAliases)
@@ -79,7 +91,9 @@ export default function UpstreamSettings() {
 
   const removeUpstream = (upstream: string) => {
     setUpstreams((current) => current.filter((value) => value !== upstream))
-    setUpstreamRoutes((current) => current.filter((route) => route.upstream !== upstream))
+    setUpstreamRoutes((current) => current
+      .map((route) => ({ ...route, upstreams: route.upstreams.filter((value) => value !== upstream) }))
+      .filter((route) => route.upstreams.length > 0))
     if (newRouteUpstream === upstream) setNewRouteUpstream('')
     setAliases((current) => {
       const next = { ...current }
@@ -91,14 +105,8 @@ export default function UpstreamSettings() {
   const addClientDoHResolver = () => {
     const endpoint = newClientDoHEndpoint.trim()
     const alias = newClientDoHAlias.trim()
-    let isHttps = false
-    try {
-      isHttps = new URL(endpoint).protocol === 'https:'
-    } catch {
-      isHttps = false
-    }
-    if (!isHttps || !alias) {
-      setError('Enter a valid HTTPS DoH URL and an alias')
+    if (!isSupportedUpstream(endpoint) || !alias) {
+      setError('Enter a valid resolver endpoint (IP, tcp-tls:host:port, or https:// DoH URL) and an alias')
       return
     }
     if (clientDoHResolvers.some((resolver) => resolver.upstream === endpoint) || upstreams.includes(endpoint)) {
@@ -106,7 +114,7 @@ export default function UpstreamSettings() {
       return
     }
     if (clientDoHResolvers.length >= 32) {
-      setError('At most 32 routing-only DoH resolvers are allowed')
+      setError('At most 32 routing-only resolvers are allowed')
       return
     }
     setClientDoHResolvers((current) => [...current, { upstream: endpoint, alias }])
@@ -117,14 +125,37 @@ export default function UpstreamSettings() {
 
   const removeClientDoHResolver = (upstream: string) => {
     setClientDoHResolvers((current) => current.filter((resolver) => resolver.upstream !== upstream))
-    setUpstreamRoutes((current) => current.filter((route) => route.upstream !== upstream))
+    setUpstreamRoutes((current) => current
+      .map((route) => ({ ...route, upstreams: route.upstreams.filter((value) => value !== upstream) }))
+      .filter((route) => route.upstreams.length > 0))
     if (newRouteUpstream === upstream) setNewRouteUpstream('')
+  }
+
+  const removeRouteResolver = (client: string, upstream: string) => {
+    setUpstreamRoutes((current) => current
+      .map((route) => route.client === client
+        ? { ...route, upstreams: route.upstreams.filter((value) => value !== upstream) }
+        : route)
+      .filter((route) => route.upstreams.length > 0))
   }
 
   const addUpstreamRoute = () => {
     const client = newRouteClient.trim()
-    if (!client || !newRouteUpstream || upstreamRoutes.some((route) => route.client === client)) return
-    setUpstreamRoutes((current) => [...current, { client, upstream: newRouteUpstream }])
+    if (!client || !newRouteUpstream) return
+    const existing = upstreamRoutes.find((route) => route.client === client)
+    if (existing?.upstreams.includes(newRouteUpstream)) {
+      setError(`Resolver is already assigned to ${client}`)
+      return
+    }
+    if (existing && existing.upstreams.length >= 5) {
+      setError(`A client can use at most 5 resolvers`)
+      return
+    }
+    setUpstreamRoutes((current) => existing
+      ? current.map((route) => route.client === client
+        ? { ...route, upstreams: [...route.upstreams, newRouteUpstream] }
+        : route)
+      : [...current, { client, upstreams: [newRouteUpstream] }])
     setNewRouteClient('')
     setError(null)
   }
@@ -160,8 +191,9 @@ export default function UpstreamSettings() {
           .map(([upstream, alias]) => [upstream, alias.trim()])
           .filter(([, alias]) => Boolean(alias)),
       )
-      const saved = await logsApi.saveUpstreams(upstreams, cleanAliases, bootstrapDns, upstreamRoutes, clientDoHResolvers)
+      const saved = await logsApi.saveUpstreams(upstreams, cleanAliases, bootstrapDns, upstreamRoutes, clientDoHResolvers, upstreamStrategy || undefined)
       setUpstreams(saved.upstreams)
+      setUpstreamStrategy(saved.upstreamStrategy ?? '')
       setClientDoHResolvers(saved.clientDoHResolvers)
       setUpstreamRoutes(saved.upstreamRoutes)
       setAliases(saved.upstreamAliases)
@@ -189,6 +221,11 @@ export default function UpstreamSettings() {
       setChecking(false)
     }
   }
+
+  const pendingRouteClient = newRouteClient.trim()
+  const pendingRoute = upstreamRoutes.find((route) => route.client === pendingRouteClient)
+  const pendingRouteDuplicate = Boolean(pendingRoute?.upstreams.includes(newRouteUpstream))
+  const pendingRouteFull = Boolean(pendingRoute && pendingRoute.upstreams.length >= 5)
 
   return (
     <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
@@ -289,23 +326,53 @@ export default function UpstreamSettings() {
       </section>
 
       <section className="card mb-5">
+        <div className="mb-3">
+          <h2 className="text-lg font-semibold">Upstream strategy</h2>
+          <p className="mt-1 text-sm text-gray-500">How Blocky picks among multiple resolvers in a group. This is a global setting for every client group.</p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] sm:items-center">
+          <select
+            className="input text-sm"
+            aria-label="Upstream strategy"
+            value={upstreamStrategy}
+            onChange={(event) => setUpstreamStrategy(event.target.value as UpstreamStrategy | '')}
+            disabled={loading}
+          >
+            <option value="">Inherit from config.yaml</option>
+            <option value="parallel_best">parallel_best — race two, fastest wins</option>
+            <option value="random">random — one random resolver per query</option>
+            <option value="strict">strict — try resolvers in listed order</option>
+          </select>
+          <p className="text-xs text-gray-500">
+            {upstreamStrategy === 'strict'
+              ? 'Resolvers are tried in the listed order — put the primary first, then fallbacks.'
+              : upstreamStrategy === 'random'
+                ? 'Each query goes to one randomly chosen resolver; another is tried only if it fails.'
+                : upstreamStrategy === 'parallel_best'
+                  ? 'Two resolvers are queried in parallel and the fastest answer wins.'
+                  : 'No override saved. Blocky uses the strategy from config.yaml (parallel_best by default).'}
+          </p>
+        </div>
+      </section>
+
+      <section className="card mb-5">
         <div className="mb-4">
-          <h2 className="text-lg font-semibold">Routing-only DoH</h2>
-          <p className="mt-1 text-sm text-gray-500">These HTTPS resolvers are available for client routing and are not added to the default resolver group.</p>
+          <h2 className="text-lg font-semibold">Routing-only resolvers</h2>
+          <p className="mt-1 text-sm text-gray-500">Plain DNS, DoT, or DoH endpoints that are available for client routing and are not added to the default resolver group.</p>
         </div>
 
         <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.6fr)_auto]">
           <input
             className="input text-sm"
-            aria-label="Routing-only DoH endpoint"
-            placeholder="https://resolver.example/dns-query"
+            aria-label="Routing-only resolver endpoint"
+            placeholder="1.1.1.1, tcp-tls:dns.google:853, or https://resolver/dns-query"
             value={newClientDoHEndpoint}
             onChange={(event) => setNewClientDoHEndpoint(event.target.value)}
             disabled={loading || clientDoHResolvers.length >= 32}
           />
           <input
             className="input text-sm"
-            aria-label="Routing-only DoH alias"
+            aria-label="Routing-only resolver alias"
             placeholder="Alias name"
             maxLength={40}
             value={newClientDoHAlias}
@@ -318,7 +385,7 @@ export default function UpstreamSettings() {
             onClick={addClientDoHResolver}
             disabled={loading || clientDoHResolvers.length >= 32 || !newClientDoHEndpoint.trim() || !newClientDoHAlias.trim()}
           >
-            <Plus size={14} /> Add routing DoH
+            <Plus size={14} /> Add routing resolver
           </button>
         </div>
 
@@ -329,7 +396,7 @@ export default function UpstreamSettings() {
                 <span className="min-w-0 truncate font-mono" title={resolver.upstream}>{resolver.upstream}</span>
                 <input
                   className="input text-sm"
-                  aria-label={`Alias for routing DoH ${resolver.upstream}`}
+                  aria-label={`Alias for routing resolver ${resolver.upstream}`}
                   maxLength={40}
                   value={resolver.alias}
                   onChange={(event) => setClientDoHResolvers((current) => current.map((item) => item.upstream === resolver.upstream ? { ...item, alias: event.target.value } : item))}
@@ -337,7 +404,7 @@ export default function UpstreamSettings() {
                 <button
                   type="button"
                   className="btn-secondary justify-center"
-                  aria-label={`Remove routing DoH ${resolver.alias}`}
+                  aria-label={`Remove routing resolver ${resolver.alias}`}
                   onClick={() => removeClientDoHResolver(resolver.upstream)}
                 >
                   <Trash2 size={14} /> Remove
@@ -375,7 +442,7 @@ export default function UpstreamSettings() {
           >
             <option value="">Select resolver</option>
             {clientDoHResolvers.length > 0 && (
-              <optgroup label="Routing-only DoH">
+              <optgroup label="Routing-only resolvers">
                 {clientDoHResolvers.map((resolver) => (
                   <option key={resolver.upstream} value={resolver.upstream}>{resolver.alias}</option>
                 ))}
@@ -393,13 +460,15 @@ export default function UpstreamSettings() {
             type="button"
             className="btn-secondary whitespace-nowrap justify-center"
             onClick={addUpstreamRoute}
-            disabled={loading || !newRouteClient.trim() || !newRouteUpstream || upstreamRoutes.some((route) => route.client === newRouteClient.trim())}
+            disabled={loading || !pendingRouteClient || !newRouteUpstream || pendingRouteDuplicate || pendingRouteFull}
           >
             <Plus size={14} /> Add routing rule
           </button>
         </div>
 
-        {upstreams.length === 0 && clientDoHResolvers.length === 0 && <p className="mt-3 text-sm text-gray-500">Add a routing-only DoH resolver or a default resolver before creating client routing rules.</p>}
+        <p className="mt-2 text-xs text-gray-500">Adding the same client again assigns another resolver (up to five).</p>
+
+        {upstreams.length === 0 && clientDoHResolvers.length === 0 && <p className="mt-3 text-sm text-gray-500">Add a routing-only resolver or a default resolver before creating client routing rules.</p>}
         {upstreamRoutes.length > 0 && (
           <div className="mt-4 overflow-hidden rounded-md border border-gray-200 dark:border-gray-700">
             <table className="w-full text-sm">
@@ -413,20 +482,40 @@ export default function UpstreamSettings() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {upstreamRoutes.map((route) => {
-                  const routingOnly = clientDoHResolvers.find((resolver) => resolver.upstream === route.upstream)
-                  const resolverLabel = routingOnly?.alias || aliases[route.upstream] || defaultAlias(route.upstream)
                   const isSubnet = route.client.includes('/')
                   return (
                     <tr key={route.client} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                      <td className="px-3 py-2 font-mono">{route.client}</td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2 font-mono align-top">{route.client}</td>
+                      <td className="px-3 py-2 align-top">
                         <span className={isSubnet ? 'badge-blue' : 'badge-gray'}>{isSubnet ? 'Subnet' : 'IP'}</span>
                       </td>
                       <td className="min-w-0 px-3 py-2">
-                        <p className="truncate font-medium" title={route.upstream}>{resolverLabel}</p>
-                        {resolverLabel !== route.upstream && (
-                          <p className="truncate font-mono text-xs text-gray-500" title={route.upstream}>{route.upstream}</p>
-                        )}
+                        <ul className="space-y-1.5">
+                          {route.upstreams.map((upstream) => {
+                            const routingOnly = clientDoHResolvers.find((resolver) => resolver.upstream === upstream)
+                            const resolverLabel = routingOnly?.alias || aliases[upstream] || defaultAlias(upstream)
+                            return (
+                              <li key={upstream} className="flex items-start gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate font-medium" title={upstream}>{resolverLabel}</p>
+                                  {resolverLabel !== upstream && (
+                                    <p className="truncate font-mono text-xs text-gray-500" title={upstream}>{upstream}</p>
+                                  )}
+                                </div>
+                                {route.upstreams.length > 1 && (
+                                  <button
+                                    type="button"
+                                    className="shrink-0 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600 dark:hover:bg-gray-700"
+                                    aria-label={`Remove resolver ${resolverLabel} from ${route.client}`}
+                                    onClick={() => removeRouteResolver(route.client, upstream)}
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                )}
+                              </li>
+                            )
+                          })}
+                        </ul>
                       </td>
                       <td className="px-3 py-2 text-right">
                         <button

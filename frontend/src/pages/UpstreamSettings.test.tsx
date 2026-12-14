@@ -20,8 +20,9 @@ beforeEach(() => {
     upstreamAliases: { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
     bootstrapDns: [],
   })
-  vi.mocked(logsApi.saveUpstreams).mockImplementation(async (upstreams, upstreamAliases, bootstrapDns, upstreamRoutes, clientDoHResolvers) => ({
+  vi.mocked(logsApi.saveUpstreams).mockImplementation(async (upstreams, upstreamAliases, bootstrapDns, upstreamRoutes, clientDoHResolvers, upstreamStrategy) => ({
     upstreams,
+    upstreamStrategy,
     clientDoHResolvers,
     upstreamRoutes,
     upstreamAliases,
@@ -65,6 +66,7 @@ describe('Upstream DNS settings', () => {
         [{ upstream: '1.1.1.1' }, { upstream: '8.8.8.8' }],
         [],
         [],
+        undefined,
       )
     })
     expect(await screen.findByRole('status')).toHaveTextContent('Blocky restarted with new config')
@@ -98,6 +100,7 @@ describe('Upstream DNS settings', () => {
         [],
         [],
         [],
+        undefined,
       )
     })
   })
@@ -125,8 +128,52 @@ describe('Upstream DNS settings', () => {
         ['https://cloudflare-dns.com/dns-query'],
         { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
         [],
-        [{ client: '192.168.0.0/24', upstream: 'https://cloudflare-dns.com/dns-query' }],
+        [{ client: '192.168.0.0/24', upstreams: ['https://cloudflare-dns.com/dns-query'] }],
         [],
+        undefined,
+      )
+    })
+  })
+
+  it('assigns multiple resolvers to one client rule', async () => {
+    vi.mocked(logsApi.getUpstreamConfig).mockResolvedValueOnce({
+      upstreams: ['https://cloudflare-dns.com/dns-query', 'tcp-tls:dns.google:853'],
+      clientDoHResolvers: [],
+      upstreamRoutes: [],
+      upstreamAliases: { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+      bootstrapDns: [],
+    })
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
+      target: { value: '192.168.0.20' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Client upstream' }), {
+      target: { value: 'https://cloudflare-dns.com/dns-query' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
+      target: { value: '192.168.0.20' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Client upstream' }), {
+      target: { value: 'tcp-tls:dns.google:853' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
+
+    expect(screen.getByRole('button', { name: 'Remove resolver dns.google (DoT) from 192.168.0.20' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query', 'tcp-tls:dns.google:853'],
+        { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+        [],
+        [{ client: '192.168.0.20', upstreams: ['https://cloudflare-dns.com/dns-query', 'tcp-tls:dns.google:853'] }],
+        [],
+        undefined,
       )
     })
   })
@@ -152,13 +199,13 @@ describe('Upstream DNS settings', () => {
     render(<UpstreamSettings />)
 
     await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Routing-only DoH endpoint' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Routing-only resolver endpoint' }), {
       target: { value: 'https://family-dns.example/dns-query' },
     })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Routing-only DoH alias' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Routing-only resolver alias' }), {
       target: { value: 'Family DoH' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add routing DoH' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing resolver' }))
     expect(screen.getByRole('option', { name: 'Family DoH' })).toBeInTheDocument()
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
@@ -175,8 +222,64 @@ describe('Upstream DNS settings', () => {
         ['https://cloudflare-dns.com/dns-query'],
         { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
         [],
-        [{ client: '192.168.0.10', upstream: 'https://family-dns.example/dns-query' }],
+        [{ client: '192.168.0.10', upstreams: ['https://family-dns.example/dns-query'] }],
         [{ upstream: 'https://family-dns.example/dns-query', alias: 'Family DoH' }],
+        undefined,
+      )
+    })
+  })
+
+  it('allows a plain DNS IP as a routing-only resolver', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Routing-only resolver endpoint' }), {
+      target: { value: '1.1.1.1' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Routing-only resolver alias' }), {
+      target: { value: 'Cloudflare IPv4' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing resolver' }))
+    expect(screen.getByRole('option', { name: 'Cloudflare IPv4' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
+      target: { value: '192.168.0.10' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Client upstream' }), {
+      target: { value: '1.1.1.1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query'],
+        { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+        [],
+        [{ client: '192.168.0.10', upstreams: ['1.1.1.1'] }],
+        [{ upstream: '1.1.1.1', alias: 'Cloudflare IPv4' }],
+        undefined,
+      )
+    })
+  })
+
+  it('saves the selected global upstream strategy', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Upstream strategy' }), {
+      target: { value: 'strict' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query'],
+        { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+        [],
+        [],
+        [],
+        'strict',
       )
     })
   })

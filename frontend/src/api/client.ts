@@ -175,8 +175,10 @@ export interface BootstrapDnsEntry {
 
 export interface UpstreamRoute {
   client: string
-  upstream: string
+  upstreams: string[]
 }
+
+export type UpstreamStrategy = 'parallel_best' | 'random' | 'strict'
 
 export interface ClientDoHResolver {
   upstream: string
@@ -281,21 +283,23 @@ export const logsApi = {
     }).then((r) => r.data),
   getUpstreamConfig: () => api.get<{
     upstreams: string[]
+    upstreamStrategy?: UpstreamStrategy
     clientDoHResolvers: ClientDoHResolver[]
     upstreamRoutes: UpstreamRoute[]
     upstreamAliases: UpstreamAliases
     bootstrapDns: BootstrapDnsEntry[]
   }>('/logs/upstreams').then((r) => r.data),
   checkUpstreamHealth: () => api.get<UpstreamHealth[]>('/logs/upstreams/health').then((r) => r.data),
-  saveUpstreams: (upstreams: string[], upstreamAliases: UpstreamAliases, bootstrapDns: BootstrapDnsEntry[], upstreamRoutes: UpstreamRoute[], clientDoHResolvers: ClientDoHResolver[]) =>
+  saveUpstreams: (upstreams: string[], upstreamAliases: UpstreamAliases, bootstrapDns: BootstrapDnsEntry[], upstreamRoutes: UpstreamRoute[], clientDoHResolvers: ClientDoHResolver[], upstreamStrategy?: UpstreamStrategy) =>
     api.put<{
       upstreams: string[]
+      upstreamStrategy?: UpstreamStrategy
       clientDoHResolvers: ClientDoHResolver[]
       upstreamRoutes: UpstreamRoute[]
       upstreamAliases: UpstreamAliases
       bootstrapDns: BootstrapDnsEntry[]
       reload: { ok: boolean; message: string }
-    }>('/logs/upstreams', { upstreams, clientDoHResolvers, upstreamRoutes, upstreamAliases, bootstrapDns }).then((r) => r.data),
+    }>('/logs/upstreams', { upstreams, clientDoHResolvers, upstreamRoutes, upstreamAliases, bootstrapDns, upstreamStrategy }).then((r) => r.data),
 }
 
 // ─── List Files ───────────────────────────────────────────────────────────────
