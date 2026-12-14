@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildUpstreamUsage } from './Reports'
+import { buildUpstreamUsage } from '../pages/Reports'
 import type { LogEntry } from '../api/client'
 
 let sequence = 0

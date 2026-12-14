@@ -1,6 +1,6 @@
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useLogStream } from './useLogStream'
+import { useLogStream } from '../hooks/useLogStream'
 
 afterEach(() => {
   cleanup()

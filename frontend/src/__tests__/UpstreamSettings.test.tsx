@@ -1,7 +1,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import UpstreamSettings from './UpstreamSettings'
+import UpstreamSettings from '../pages/UpstreamSettings'
 import { logsApi } from '../api/client'
 
 vi.mock('../api/client', () => ({

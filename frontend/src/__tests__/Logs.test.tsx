@@ -1,7 +1,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Logs, { formatUpstreamLabel } from './Logs'
+import Logs, { formatUpstreamLabel } from '../pages/Logs'
 import { logsApi } from '../api/client'
 
 vi.mock('../hooks/useLogStream', () => ({
