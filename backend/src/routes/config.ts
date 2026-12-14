@@ -8,6 +8,14 @@ import { triggerBlockyReload } from '../services/blockyService'
 
 const router = Router()
 
+function parseConfigWithResolvers(value: unknown) {
+  const config = CustomConfigSchema.parse(value)
+  if (!value || typeof value !== 'object' || !Object.prototype.hasOwnProperty.call(value, 'clientDoHResolvers')) {
+    config.clientDoHResolvers = loadCustomConfig().clientDoHResolvers
+  }
+  return config
+}
+
 // GET /api/config
 router.get('/', (_req: Request, res: Response) => {
   const config = loadCustomConfig()
@@ -17,9 +25,7 @@ router.get('/', (_req: Request, res: Response) => {
 // GET /api/config/export
 router.get('/export', (_req: Request, res: Response) => {
   const fileName = 'custom.yaml'
-  const content = fs.existsSync(CUSTOM_YAML)
-    ? fs.readFileSync(CUSTOM_YAML, 'utf8')
-    : yaml.dump(loadCustomConfig(), { lineWidth: 120, quotingType: '"' })
+  const content = yaml.dump(loadCustomConfig(), { lineWidth: 120, quotingType: '"' })
 
   res.setHeader('Content-Type', 'application/x-yaml; charset=utf-8')
   res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`)
@@ -59,7 +65,7 @@ router.post('/history/:id/restore', async (req: Request, res: Response, next: Ne
       return
     }
 
-    const parsed = CustomConfigSchema.parse(yaml.load(fs.readFileSync(snapshotPath, 'utf8')))
+    const parsed = parseConfigWithResolvers(yaml.load(fs.readFileSync(snapshotPath, 'utf8')))
     saveCustomConfig(parsed)
     const reload = await triggerBlockyReload()
     res.json({ restored: id, reload })
@@ -78,7 +84,7 @@ router.post('/import', async (req: Request, res: Response, next: NextFunction) =
     }
 
     const parsed = yaml.load(content)
-    const config = CustomConfigSchema.parse(parsed)
+    const config = parseConfigWithResolvers(parsed)
 
     saveCustomConfig(config)
     const reload = await triggerBlockyReload()
