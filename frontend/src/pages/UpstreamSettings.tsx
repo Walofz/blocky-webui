@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Activity, Plus, Save, Trash2 } from 'lucide-react'
-import { BootstrapDnsEntry, logsApi, UpstreamAliases, UpstreamHealth } from '../api/client'
+import { BootstrapDnsEntry, ClientDoHResolver, logsApi, UpstreamAliases, UpstreamHealth, UpstreamRoute } from '../api/client'
 
 const UPSTREAM_PRESETS = [
   'https://cloudflare-dns.com/dns-query',
@@ -37,9 +37,15 @@ function getErrorMessage(error: unknown): string {
 
 export default function UpstreamSettings() {
   const [upstreams, setUpstreams] = useState<string[]>([])
+  const [clientDoHResolvers, setClientDoHResolvers] = useState<ClientDoHResolver[]>([])
+  const [upstreamRoutes, setUpstreamRoutes] = useState<UpstreamRoute[]>([])
   const [aliases, setAliases] = useState<UpstreamAliases>({})
   const [bootstrapDns, setBootstrapDns] = useState<BootstrapDnsEntry[]>([])
   const [newUpstream, setNewUpstream] = useState('')
+  const [newClientDoHEndpoint, setNewClientDoHEndpoint] = useState('')
+  const [newClientDoHAlias, setNewClientDoHAlias] = useState('')
+  const [newRouteClient, setNewRouteClient] = useState('')
+  const [newRouteUpstream, setNewRouteUpstream] = useState('')
   const [bootstrapUpstream, setBootstrapUpstream] = useState('')
   const [bootstrapIps, setBootstrapIps] = useState('')
   const [bootstrapResolvFile, setBootstrapResolvFile] = useState('')
@@ -53,6 +59,8 @@ export default function UpstreamSettings() {
   useEffect(() => {
     logsApi.getUpstreamConfig().then((config) => {
       setUpstreams(config.upstreams)
+      setClientDoHResolvers(config.clientDoHResolvers)
+      setUpstreamRoutes(config.upstreamRoutes)
       setAliases(config.upstreamAliases)
       setBootstrapDns(config.bootstrapDns)
     }).catch(() => {
@@ -71,11 +79,54 @@ export default function UpstreamSettings() {
 
   const removeUpstream = (upstream: string) => {
     setUpstreams((current) => current.filter((value) => value !== upstream))
+    setUpstreamRoutes((current) => current.filter((route) => route.upstream !== upstream))
+    if (newRouteUpstream === upstream) setNewRouteUpstream('')
     setAliases((current) => {
       const next = { ...current }
       delete next[upstream]
       return next
     })
+  }
+
+  const addClientDoHResolver = () => {
+    const endpoint = newClientDoHEndpoint.trim()
+    const alias = newClientDoHAlias.trim()
+    let isHttps = false
+    try {
+      isHttps = new URL(endpoint).protocol === 'https:'
+    } catch {
+      isHttps = false
+    }
+    if (!isHttps || !alias) {
+      setError('Enter a valid HTTPS DoH URL and an alias')
+      return
+    }
+    if (clientDoHResolvers.some((resolver) => resolver.upstream === endpoint) || upstreams.includes(endpoint)) {
+      setError('This resolver is already configured')
+      return
+    }
+    if (clientDoHResolvers.length >= 32) {
+      setError('At most 32 routing-only DoH resolvers are allowed')
+      return
+    }
+    setClientDoHResolvers((current) => [...current, { upstream: endpoint, alias }])
+    setNewClientDoHEndpoint('')
+    setNewClientDoHAlias('')
+    setError(null)
+  }
+
+  const removeClientDoHResolver = (upstream: string) => {
+    setClientDoHResolvers((current) => current.filter((resolver) => resolver.upstream !== upstream))
+    setUpstreamRoutes((current) => current.filter((route) => route.upstream !== upstream))
+    if (newRouteUpstream === upstream) setNewRouteUpstream('')
+  }
+
+  const addUpstreamRoute = () => {
+    const client = newRouteClient.trim()
+    if (!client || !newRouteUpstream || upstreamRoutes.some((route) => route.client === client)) return
+    setUpstreamRoutes((current) => [...current, { client, upstream: newRouteUpstream }])
+    setNewRouteClient('')
+    setError(null)
   }
 
   const addBootstrapDns = () => {
@@ -109,11 +160,17 @@ export default function UpstreamSettings() {
           .map(([upstream, alias]) => [upstream, alias.trim()])
           .filter(([, alias]) => Boolean(alias)),
       )
-      const saved = await logsApi.saveUpstreams(upstreams, cleanAliases, bootstrapDns)
+      const saved = await logsApi.saveUpstreams(upstreams, cleanAliases, bootstrapDns, upstreamRoutes, clientDoHResolvers)
       setUpstreams(saved.upstreams)
+      setClientDoHResolvers(saved.clientDoHResolvers)
+      setUpstreamRoutes(saved.upstreamRoutes)
       setAliases(saved.upstreamAliases)
       setBootstrapDns(saved.bootstrapDns)
-      setNotice('Upstream settings saved and applied')
+      if (!saved.reload.ok || /skipped|restart blocky to apply/i.test(saved.reload.message)) {
+        setError(`Settings saved, but Blocky was not updated: ${saved.reload.message}`)
+      } else {
+        setNotice(saved.reload.message)
+      }
     } catch (saveError) {
       setError(getErrorMessage(saveError))
     } finally {
@@ -225,6 +282,135 @@ export default function UpstreamSettings() {
                 <span className={item.ok ? 'text-green-600' : 'text-red-600'}>
                   {item.ok ? `Reachable · ${item.latencyMs} ms` : `Unreachable · ${item.detail}`}
                 </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card mb-5">
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold">Routing-only DoH</h2>
+          <p className="mt-1 text-sm text-gray-500">These HTTPS resolvers are available for client routing and are not added to the default resolver group.</p>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.6fr)_auto]">
+          <input
+            className="input text-sm"
+            aria-label="Routing-only DoH endpoint"
+            placeholder="https://resolver.example/dns-query"
+            value={newClientDoHEndpoint}
+            onChange={(event) => setNewClientDoHEndpoint(event.target.value)}
+            disabled={loading || clientDoHResolvers.length >= 32}
+          />
+          <input
+            className="input text-sm"
+            aria-label="Routing-only DoH alias"
+            placeholder="Alias name"
+            maxLength={40}
+            value={newClientDoHAlias}
+            onChange={(event) => setNewClientDoHAlias(event.target.value)}
+            disabled={loading || clientDoHResolvers.length >= 32}
+          />
+          <button
+            type="button"
+            className="btn-secondary justify-center"
+            onClick={addClientDoHResolver}
+            disabled={loading || clientDoHResolvers.length >= 32 || !newClientDoHEndpoint.trim() || !newClientDoHAlias.trim()}
+          >
+            <Plus size={14} /> Add routing DoH
+          </button>
+        </div>
+
+        {clientDoHResolvers.length > 0 && (
+          <ul className="mt-3 divide-y divide-gray-100 border-t border-gray-200 text-sm dark:divide-gray-700 dark:border-gray-700">
+            {clientDoHResolvers.map((resolver) => (
+              <li key={resolver.upstream} className="grid gap-2 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.6fr)_auto] sm:items-center">
+                <span className="min-w-0 truncate font-mono" title={resolver.upstream}>{resolver.upstream}</span>
+                <input
+                  className="input text-sm"
+                  aria-label={`Alias for routing DoH ${resolver.upstream}`}
+                  maxLength={40}
+                  value={resolver.alias}
+                  onChange={(event) => setClientDoHResolvers((current) => current.map((item) => item.upstream === resolver.upstream ? { ...item, alias: event.target.value } : item))}
+                />
+                <button
+                  type="button"
+                  className="btn-secondary justify-center"
+                  aria-label={`Remove routing DoH ${resolver.alias}`}
+                  onClick={() => removeClientDoHResolver(resolver.upstream)}
+                >
+                  <Trash2 size={14} /> Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card mb-5">
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold">Client routing</h2>
+          <p className="mt-1 text-sm text-gray-500">Assign a resolver to a client IP or subnet. Only resolvers listed above are available here. An exact IP rule takes precedence over a matching subnet.</p>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_auto]">
+          <input
+            className="input text-sm"
+            aria-label="Client IP or subnet"
+            placeholder="192.168.0.5 or 192.168.0.0/24"
+            value={newRouteClient}
+            onChange={(event) => setNewRouteClient(event.target.value)}
+            disabled={loading}
+          />
+          <select
+            className="input text-sm"
+            aria-label="Client upstream"
+            value={newRouteUpstream}
+            onChange={(event) => setNewRouteUpstream(event.target.value)}
+            disabled={loading || upstreams.length === 0}
+          >
+            <option value="">Select resolver</option>
+            {clientDoHResolvers.length > 0 && (
+              <optgroup label="Routing-only DoH">
+                {clientDoHResolvers.map((resolver) => (
+                  <option key={resolver.upstream} value={resolver.upstream}>{resolver.alias}</option>
+                ))}
+              </optgroup>
+            )}
+            {upstreams.length > 0 && (
+              <optgroup label="Default resolvers">
+                {upstreams.map((upstream) => (
+                  <option key={upstream} value={upstream}>{aliases[upstream] || defaultAlias(upstream)}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <button
+            type="button"
+            className="btn-secondary justify-center"
+            onClick={addUpstreamRoute}
+            disabled={loading || !newRouteClient.trim() || !newRouteUpstream || upstreamRoutes.some((route) => route.client === newRouteClient.trim())}
+          >
+            <Plus size={14} /> Add routing rule
+          </button>
+        </div>
+
+        {upstreams.length === 0 && clientDoHResolvers.length === 0 && <p className="mt-3 text-sm text-gray-500">Add a routing-only DoH resolver or a default resolver before creating client routing rules.</p>}
+        {upstreamRoutes.length > 0 && (
+          <ul className="mt-3 divide-y divide-gray-100 border-t border-gray-200 text-sm dark:divide-gray-700 dark:border-gray-700">
+            {upstreamRoutes.map((route) => (
+              <li key={route.client} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
+                <span className="font-mono">{route.client}</span>
+                <span className="min-w-0 truncate text-gray-500" title={route.upstream}>{clientDoHResolvers.find((resolver) => resolver.upstream === route.upstream)?.alias || aliases[route.upstream] || defaultAlias(route.upstream)}</span>
+                <button
+                  type="button"
+                  className="btn-secondary shrink-0 justify-center"
+                  aria-label={`Remove client upstream rule ${route.client}`}
+                  onClick={() => setUpstreamRoutes((current) => current.filter((item) => item.client !== route.client))}
+                >
+                  <Trash2 size={14} /> Remove
+                </button>
               </li>
             ))}
           </ul>

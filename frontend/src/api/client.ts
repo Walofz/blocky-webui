@@ -173,6 +173,16 @@ export interface BootstrapDnsEntry {
   resolvFile?: string
 }
 
+export interface UpstreamRoute {
+  client: string
+  upstream: string
+}
+
+export interface ClientDoHResolver {
+  upstream: string
+  alias: string
+}
+
 export type UpstreamAliases = Record<string, string>
 
 export interface ListUpdateSchedule {
@@ -271,16 +281,21 @@ export const logsApi = {
     }).then((r) => r.data),
   getUpstreamConfig: () => api.get<{
     upstreams: string[]
+    clientDoHResolvers: ClientDoHResolver[]
+    upstreamRoutes: UpstreamRoute[]
     upstreamAliases: UpstreamAliases
     bootstrapDns: BootstrapDnsEntry[]
   }>('/logs/upstreams').then((r) => r.data),
   checkUpstreamHealth: () => api.get<UpstreamHealth[]>('/logs/upstreams/health').then((r) => r.data),
-  saveUpstreams: (upstreams: string[], upstreamAliases: UpstreamAliases, bootstrapDns: BootstrapDnsEntry[]) =>
+  saveUpstreams: (upstreams: string[], upstreamAliases: UpstreamAliases, bootstrapDns: BootstrapDnsEntry[], upstreamRoutes: UpstreamRoute[], clientDoHResolvers: ClientDoHResolver[]) =>
     api.put<{
       upstreams: string[]
+      clientDoHResolvers: ClientDoHResolver[]
+      upstreamRoutes: UpstreamRoute[]
       upstreamAliases: UpstreamAliases
       bootstrapDns: BootstrapDnsEntry[]
-    }>('/logs/upstreams', { upstreams, upstreamAliases, bootstrapDns }).then((r) => r.data),
+      reload: { ok: boolean; message: string }
+    }>('/logs/upstreams', { upstreams, clientDoHResolvers, upstreamRoutes, upstreamAliases, bootstrapDns }).then((r) => r.data),
 }
 
 // ─── List Files ───────────────────────────────────────────────────────────────

@@ -217,6 +217,8 @@ The page can show parsed denylist and allowlist entry counts per profile through
 
 Configure upstream resolvers on the dedicated **Upstream DNS** page in the sidebar. Add up to five resolvers, set a custom alias for each one, and select **Save settings** to update `custom.yaml`, regenerate `config.generated.yaml`, and apply the change through the configured Blocky reload/restart flow. The alias is shown in query logs instead of the full resolver URL; hover over it to see the endpoint.
 
+Use **Routing-only DoH** on the same page to maintain HTTPS resolver endpoints with aliases without adding them to the default resolver group. The catalog is stored separately in `config/routing-doh.yaml`. Then use **Client routing** to assign one of those DoH endpoints, or a default resolver, to an exact client IP or CIDR subnet. Only endpoints referenced by a client rule are written into `upstreams.groups`; unused routing-only endpoints are not added to the generated Blocky config. An exact IP rule overrides a matching subnet.
+
 Supported upstream formats include:
 
 | Protocol | Example |

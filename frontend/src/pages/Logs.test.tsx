@@ -55,6 +55,8 @@ beforeEach(() => {
   })
   vi.mocked(logsApi.getUpstreamConfig).mockResolvedValue({
     upstreams: ['https://cloudflare-dns.com/dns-query'],
+    clientDoHResolvers: [],
+    upstreamRoutes: [],
     upstreamAliases: { 'https://cloudflare-dns.com/dns-query': 'Family DNS' },
     bootstrapDns: [],
   })

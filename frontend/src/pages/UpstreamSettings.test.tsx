@@ -15,13 +15,18 @@ vi.mock('../api/client', () => ({
 beforeEach(() => {
   vi.mocked(logsApi.getUpstreamConfig).mockResolvedValue({
     upstreams: ['https://cloudflare-dns.com/dns-query'],
+    clientDoHResolvers: [],
+    upstreamRoutes: [],
     upstreamAliases: { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
     bootstrapDns: [],
   })
-  vi.mocked(logsApi.saveUpstreams).mockImplementation(async (upstreams, upstreamAliases, bootstrapDns) => ({
+  vi.mocked(logsApi.saveUpstreams).mockImplementation(async (upstreams, upstreamAliases, bootstrapDns, upstreamRoutes, clientDoHResolvers) => ({
     upstreams,
+    clientDoHResolvers,
+    upstreamRoutes,
     upstreamAliases,
     bootstrapDns,
+    reload: { ok: true, message: 'Blocky restarted with new config' },
   }))
 })
 
@@ -58,9 +63,11 @@ describe('Upstream DNS settings', () => {
         ['https://cloudflare-dns.com/dns-query'],
         { 'https://cloudflare-dns.com/dns-query': 'Home DoH' },
         [{ upstream: '1.1.1.1' }, { upstream: '8.8.8.8' }],
+        [],
+        [],
       )
     })
-    expect(await screen.findByRole('status')).toHaveTextContent('Upstream settings saved and applied')
+    expect(await screen.findByRole('status')).toHaveTextContent('Blocky restarted with new config')
   })
 
   it('adds a DoT resolver with a configurable alias', async () => {
@@ -89,6 +96,82 @@ describe('Upstream DNS settings', () => {
           'tcp-tls:dns.google:853': 'Google Secure DNS',
         },
         [],
+        [],
+        [],
+      )
+    })
+  })
+
+  it('routes a client subnet through a selected upstream and saves the rule', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
+      target: { value: '192.168.0.0/24' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Client upstream' }), {
+      target: { value: 'https://cloudflare-dns.com/dns-query' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query'],
+        { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+        [],
+        [{ client: '192.168.0.0/24', upstream: 'https://cloudflare-dns.com/dns-query' }],
+        [],
+      )
+    })
+  })
+
+  it('reports when saved settings were not applied to Blocky', async () => {
+    vi.mocked(logsApi.saveUpstreams).mockResolvedValueOnce({
+      upstreams: ['https://cloudflare-dns.com/dns-query'],
+      clientDoHResolvers: [],
+      upstreamRoutes: [],
+      upstreamAliases: { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+      bootstrapDns: [],
+      reload: { ok: true, message: 'Blocky reload skipped: BLOCKY_URL not configured (placeholder mode)' },
+    })
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Settings saved, but Blocky was not updated')
+  })
+
+  it('keeps a routing-only DoH resolver out of default upstreams and offers it for client routing', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Routing-only DoH endpoint' }), {
+      target: { value: 'https://family-dns.example/dns-query' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Routing-only DoH alias' }), {
+      target: { value: 'Family DoH' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing DoH' }))
+    expect(screen.getByRole('option', { name: 'Family DoH' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
+      target: { value: '192.168.0.10' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Client upstream' }), {
+      target: { value: 'https://family-dns.example/dns-query' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query'],
+        { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+        [],
+        [{ client: '192.168.0.10', upstream: 'https://family-dns.example/dns-query' }],
+        [{ upstream: 'https://family-dns.example/dns-query', alias: 'Family DoH' }],
       )
     })
   })
