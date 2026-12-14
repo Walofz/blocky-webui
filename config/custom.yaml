@@ -1,57 +1,57 @@
-# custom.yaml — Managed by Blocky WebUI (do not edit by hand while the WebUI is running)
-# This file is written atomically by the backend whenever you save changes in the UI.
-# Version is incremented on each save so you can track config history.
-
 version: 1
-
 adsProfiles:
-  - name: "ads-basic"
-    type: "block"
+  - name: ads-basic
     blocklists:
-      - "https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-normal.txt"
-
-  - name: "ads-strict"
-    type: "block"
+      - https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-normal.txt
+    allowlists: []
+  - name: ads-strict
     blocklists:
-      - "https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-full.txt"
-
-  - name: "ads-lite"
-    type: "block"
+      - https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-full.txt
+    allowlists: []
+  - name: ads-lite
     blocklists:
-      - "https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-lite.txt"
-
-  - name: "allow-common"
-    type: "allow"
-    blocklists:
-      - "https://raw.githubusercontent.com/anudeepND/whitelist/master/domains/whitelist.txt"
-      - "example.com"
-      - |
+      - https://raw.githubusercontent.com/Walofz/adblock-v6/refs/heads/release/blocklist-lite.txt
+    allowlists: []
+  - name: allow-common
+    blocklists: []
+    allowlists:
+      - https://raw.githubusercontent.com/anudeepND/whitelist/master/domains/whitelist.txt
+      - example.com
+      - |-
         # inline allowlist definition
         allowlistdomain.com
-
 groups:
-  - name: "default"
+  - name: default
     adsProfiles:
-      - "ads-basic"
+      - ads-basic
     clients: []
-
-  - name: "kids"
+  - name: kids
     adsProfiles:
-      - "ads-strict"
-      - "ads-basic"
+      - ads-strict
+      - ads-basic
     clients:
-      - "192.168.1.50"
-      - "192.168.1.51"
-
+      - 192.168.1.50
+      - 192.168.1.51
+clientNames: {}
 upstreams:
-  - "tcp+udp:1.1.1.1"
-  - "tcp+udp:8.8.8.8"
-
+  - tcp+udp:1.1.1.1
+  - tcp+udp:8.8.8.8
+upstreamRoutes:
+  - client: 192.168.1.20
+    upstream: tcp+udp:8.8.8.8
+  - client: 192.168.1.10
+    upstream: tcp+udp:1.1.1.1
+upstreamAliases: {}
+bootstrapDns:
+  - upstream: 1.1.1.1
+  - upstream: 8.8.8.8
+listUpdateSchedule:
+  enabled: false
+  cronExpression: 0 3 * * *
 dnsRecords:
-  - type: "A"
-    domain: "router.local"
-    address: "192.168.1.1"
-
-  - type: "CNAME"
-    domain: "nas.local"
-    target: "fileserver.local"
+  - type: A
+    domain: router.local
+    address: 192.168.1.1
+  - type: CNAME
+    domain: nas.local
+    target: fileserver.local
