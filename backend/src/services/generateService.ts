@@ -151,13 +151,17 @@ export function generateBlockyConfig(custom: CustomConfig, configDir: string): s
       ...(Object.keys(mapping).length > 0 ? { mapping } : {}),
       ...(Object.keys(rewrite).length > 0 ? { rewrite } : {}),
     },
-    ...(custom.upstreams.length > 0
+    ...(custom.upstreams.length > 0 || custom.upstreamRoutes.length > 0
       ? {
           upstreams: {
             ...(base.upstreams ?? {}),
             groups: {
               ...(base.upstreams?.groups ?? {}),
-              default: custom.upstreams,
+              ...(custom.upstreams.length > 0 ? { default: custom.upstreams } : {}),
+              ...Object.fromEntries(custom.upstreamRoutes.map((route) => [
+                route.client,
+                [route.upstream],
+              ])),
             },
           },
         }

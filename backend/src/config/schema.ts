@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import cron from 'node-cron'
+import net from 'net'
 
 // ─── Ads Profile ──────────────────────────────────────────────────────────────
 
@@ -76,6 +77,32 @@ export const UpstreamSchema = z
   .array(UpstreamEntrySchema)
   .max(5, 'Upstream can have at most 5 entries')
   .transform((items) => Array.from(new Set(items)))
+
+function isClientIpOrCidr(value: string): boolean {
+  const [address, prefixText, ...extra] = value.split('/')
+  if (extra.length > 0) return false
+
+  const version = net.isIP(address)
+  if (!version) return false
+  if (prefixText === undefined) return true
+
+  const prefix = Number(prefixText)
+  return /^\d+$/.test(prefixText) && Number.isInteger(prefix) && prefix >= 0 && prefix <= (version === 4 ? 32 : 128)
+}
+
+export const UpstreamRouteSchema = z.object({
+  client: z.string().trim().min(1).refine(isClientIpOrCidr, 'Client must be an IP address or CIDR subnet'),
+  upstream: UpstreamEntrySchema,
+})
+export const UpstreamRoutesSchema = z.array(UpstreamRouteSchema).max(128, 'At most 128 client upstream rules are allowed')
+export type UpstreamRoute = z.infer<typeof UpstreamRouteSchema>
+
+export const ClientDoHResolverSchema = z.object({
+  upstream: z.string().trim().url().refine((value) => new URL(value).protocol === 'https:', 'Routing-only resolver must use HTTPS'),
+  alias: z.string().trim().min(1, 'Alias is required').max(40, 'Alias must be 40 characters or fewer'),
+})
+export const ClientDoHResolversSchema = z.array(ClientDoHResolverSchema).max(32, 'At most 32 routing-only DoH resolvers are allowed')
+export type ClientDoHResolver = z.infer<typeof ClientDoHResolverSchema>
 
 export const UpstreamAliasesSchema = z.record(
   z.string().trim().min(1),
@@ -181,6 +208,8 @@ export const CustomConfigSchema = z.object({
   groups: z.array(GroupSchema).default([]),
   clientNames: z.record(z.string().trim().min(1)).default({}),
   upstreams: UpstreamSchema.default([]),
+  clientDoHResolvers: ClientDoHResolversSchema.default([]),
+  upstreamRoutes: UpstreamRoutesSchema.default([]),
   upstreamAliases: UpstreamAliasesSchema.default({}),
   bootstrapDns: BootstrapDnsSchema.default(DEFAULT_BOOTSTRAP_DNS),
   statisticsEnabled: z.boolean().optional(),
@@ -195,6 +224,29 @@ export function validateCustomConfig(config: CustomConfig): string[] {
   const errors: string[] = []
   const profileNames = new Set(config.adsProfiles.map((p) => p.name))
   const groupNames = new Set(config.groups.map((g) => g.name))
+
+  const seenUpstreamClients = new Set<string>()
+  const defaultUpstreams = new Set(config.upstreams)
+  const routingOnlyUpstreams = new Set<string>()
+  for (const resolver of config.clientDoHResolvers) {
+    if (defaultUpstreams.has(resolver.upstream)) {
+      errors.push(`Routing-only DoH resolver "${resolver.upstream}" must not also be in the default resolver list`)
+    }
+    if (routingOnlyUpstreams.has(resolver.upstream)) {
+      errors.push(`Duplicate routing-only DoH resolver: "${resolver.upstream}"`)
+    }
+    routingOnlyUpstreams.add(resolver.upstream)
+  }
+
+  for (const route of config.upstreamRoutes) {
+    if (seenUpstreamClients.has(route.client)) {
+      errors.push(`Duplicate upstream client rule: "${route.client}"`)
+    }
+    seenUpstreamClients.add(route.client)
+    if (!defaultUpstreams.has(route.upstream) && !routingOnlyUpstreams.has(route.upstream)) {
+      errors.push(`Upstream client rule "${route.client}" references an unconfigured resolver`)
+    }
+  }
 
   // Groups reference existing profiles
   for (const group of config.groups) {

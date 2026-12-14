@@ -55,6 +55,15 @@ function main() {
     ],
     clientNames: {},
     upstreams: ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'],
+    clientDoHResolvers: [
+      { upstream: 'https://doh-only.example/dns-query', alias: 'Client DoH' },
+      { upstream: 'https://unused.example/dns-query', alias: 'Unused DoH' },
+    ],
+    upstreamRoutes: [
+      { client: '192.168.0.0/24', upstream: 'https://dns.google/dns-query' },
+      { client: '192.168.0.5', upstream: 'tcp-tls:1.1.1.1:853' },
+      { client: '192.168.0.10', upstream: 'https://doh-only.example/dns-query' },
+    ],
     upstreamAliases: {},
     statisticsEnabled: false,
     bootstrapDns: [
@@ -85,6 +94,10 @@ function main() {
   assert.deepStrictEqual(generated.blocking.clientGroupsBlock?.['127.0.0.1'], ['ads-basic', 'allow-empty', 'allow-pr'])
   assert.strictEqual(generated.blocking.allowlists?.['allow-pr'][0], 'pornhub.com\npornhub.org\n')
   assert.deepStrictEqual(generated.upstreams?.groups?.default, ['https://dns.google/dns-query', 'tcp-tls:1.1.1.1:853'])
+  assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.0/24'], ['https://dns.google/dns-query'])
+  assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.5'], ['tcp-tls:1.1.1.1:853'])
+  assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.10'], ['https://doh-only.example/dns-query'])
+  assert(!generated.upstreams?.groups?.['https://unused.example/dns-query'], 'unused routing DoH must not create an upstream group')
   assert.deepStrictEqual(generated.bootstrapDns, custom.bootstrapDns)
   assert.strictEqual(generated.statistics?.enable, false, 'custom statistics toggle should override static config')
 

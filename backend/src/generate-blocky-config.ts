@@ -27,6 +27,8 @@ interface CustomConfig {
   adsProfiles: Array<{ name: string; type?: 'block' | 'allow'; blocklists?: string[]; allowlists?: string[] }>
   groups: Array<{ name: string; adsProfiles?: string[]; adsProfile?: string; clients: string[] }>
   upstreams?: string[]
+  clientDoHResolvers?: Array<{ upstream: string; alias: string }>
+  upstreamRoutes?: Array<{ client: string; upstream: string }>
   bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
   statisticsEnabled?: boolean
   dnsRecords: Array<
@@ -222,13 +224,14 @@ function main() {
       ...(Object.keys(mapping).length > 0 ? { mapping } : {}),
       ...(Object.keys(rewrite).length > 0 ? { rewrite } : {}),
     },
-    ...(custom.upstreams && custom.upstreams.length > 0
+    ...(Boolean(custom.upstreams?.length || custom.upstreamRoutes?.length)
       ? {
           upstreams: {
             ...(base.upstreams ?? {}),
             groups: {
               ...(base.upstreams?.groups ?? {}),
-              default: custom.upstreams,
+              ...(custom.upstreams?.length ? { default: custom.upstreams } : {}),
+              ...Object.fromEntries((custom.upstreamRoutes ?? []).map((route) => [route.client, [route.upstream]])),
             },
           },
         }
