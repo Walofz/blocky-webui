@@ -204,7 +204,7 @@ CONFIG_DIR=/etc/blocky npm run dev
 
 - Dark mode is available via the theme toggle in the sidebar and persists to `localStorage` (`blocky-ui-theme`).
 - Font size (87.5%–137.5%) can be adjusted with the A-/A+ controls in the sidebar and persists to `localStorage` (`blocky-ui-font-size`).
-- The Dashboard **Blocky DNS Version** card compares the running Blocky version with the latest GitHub release. Click **Check now** to refresh (results are cached for 30 minutes). When an update is available, the card shows the release link and the `docker compose pull blocky && docker compose up -d blocky` command.
+- The Dashboard **Blocky DNS Version** card compares the running Blocky version with the latest GitHub release. Click **Check now** to refresh (results are cached for 30 minutes). When an update is available, **Update now** pulls the image and recreates the `blocky` container through the Docker socket while keeping its existing config, volumes, and network mode. If the new container fails to start, the previous container is restored automatically. Manual command `docker compose pull blocky && docker compose up -d blocky` is also shown as a fallback.
 - Mobile view includes a top bar with menu + theme toggle for quick access.
 - Report exports are available in the **Reports** page (JSON snapshot + CSV logs export + branded PDF summary), with range filters for last 1h/24h/7d/all loaded logs. Reports include an **Upstream usage** breakdown: query count and percentage per upstream for the selected range, using the resolver aliases from Upstream DNS; queries answered from cache or blocked (no upstream) are excluded from the percentage.
 - PDF preview supports direct printing from the preview modal.
@@ -369,6 +369,7 @@ blocky-webui/
 |--------|------|-------------|
 | GET | `/api/dashboard` | Full dashboard payload |
 | GET | `/api/version` | Current Blocky version vs latest GitHub release (`?refresh=true` bypasses the release cache) |
+| POST | `/api/version/update` | Pull the Blocky image and recreate the container via the Docker socket (auto-rollback on failure) |
 
 ### Config Backup
 | Method | Path | Description |

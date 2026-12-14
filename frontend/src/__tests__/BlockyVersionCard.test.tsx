@@ -7,6 +7,7 @@ import { blockyVersionApi, BlockyVersionInfo } from '../api/client'
 vi.mock('../api/client', () => ({
   blockyVersionApi: {
     get: vi.fn(),
+    update: vi.fn(),
   },
 }))
 
@@ -70,6 +71,57 @@ describe('BlockyVersionCard', () => {
     await waitFor(() => {
       expect(blockyVersionApi.get).toHaveBeenCalledWith(true)
     })
+  })
+
+  it('updates Blocky when Update now is clicked and refreshes the version', async () => {
+    vi.mocked(blockyVersionApi.get)
+      .mockResolvedValueOnce({
+        ...baseInfo,
+        latestVersion: 'v0.39.0',
+        latestReleaseName: 'v0.39.0',
+        updateAvailable: true,
+      })
+      .mockResolvedValueOnce({ ...baseInfo, latestVersion: 'v0.39.0', updateAvailable: false })
+    vi.mocked(blockyVersionApi.update).mockResolvedValue({
+      ok: true,
+      updated: true,
+      message: 'Blocky updated using image spx01/blocky:latest',
+      image: 'spx01/blocky:latest',
+    })
+
+    render(<BlockyVersionCard />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Update now/ }))
+
+    await waitFor(() => {
+      expect(blockyVersionApi.update).toHaveBeenCalledTimes(1)
+    })
+    expect(await screen.findByText('Blocky updated using image spx01/blocky:latest')).toBeInTheDocument()
+    expect(blockyVersionApi.get).toHaveBeenCalledWith(true)
+  })
+
+  it('shows the server message when an update fails and rolls back', async () => {
+    vi.mocked(blockyVersionApi.get).mockResolvedValue({
+      ...baseInfo,
+      latestVersion: 'v0.39.0',
+      latestReleaseName: 'v0.39.0',
+      updateAvailable: true,
+    })
+    vi.mocked(blockyVersionApi.update).mockRejectedValue({
+      response: {
+        data: {
+          message: 'Blocky update failed: pull error. Previous container restored.',
+        },
+      },
+    })
+
+    render(<BlockyVersionCard />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Update now/ }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Blocky update failed: pull error. Previous container restored.',
+    )
   })
 
   it('shows the current version even when the GitHub check fails', async () => {

@@ -232,6 +232,16 @@ export interface BlockyVersionInfo {
   updateCommand: string
 }
 
+export interface BlockyUpdateResult {
+  ok: boolean
+  updated: boolean
+  message: string
+  image?: string
+  containerId?: string
+  previousContainerId?: string
+  rolledBack?: boolean
+}
+
 // ─── Ads Profiles ─────────────────────────────────────────────────────────────
 
 export const adsProfilesApi = {
@@ -358,6 +368,7 @@ export const dashboardApi = {
 export const blockyVersionApi = {
   get: (refresh = false) =>
     api.get<BlockyVersionInfo>('/version', { params: refresh ? { refresh: 'true' } : undefined }).then((r) => r.data),
+  update: () => api.post<BlockyUpdateResult>('/version/update').then((r) => r.data),
 }
 
 export default api
