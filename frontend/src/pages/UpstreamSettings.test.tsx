@@ -115,6 +115,11 @@ describe('Upstream DNS settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
 
+    expect(screen.getByRole('columnheader', { name: 'Client' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Resolver' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Subnet' })).toBeInTheDocument()
+
     await waitFor(() => {
       expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
         ['https://cloudflare-dns.com/dns-query'],

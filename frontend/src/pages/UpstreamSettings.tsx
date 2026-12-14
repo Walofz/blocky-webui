@@ -349,12 +349,15 @@ export default function UpstreamSettings() {
       </section>
 
       <section className="card mb-5">
-        <div className="mb-4">
-          <h2 className="text-lg font-semibold">Client routing</h2>
-          <p className="mt-1 text-sm text-gray-500">Assign a resolver to a client IP or subnet. Only resolvers listed above are available here. An exact IP rule takes precedence over a matching subnet.</p>
+        <div className="mb-4 flex items-baseline justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Client routing</h2>
+            <p className="mt-1 text-sm text-gray-500">Assign a resolver to a client IP or subnet. Only resolvers listed above are available here. An exact IP rule takes precedence over a matching subnet.</p>
+          </div>
+          <span className="text-sm tabular-nums text-gray-500">{upstreamRoutes.length}</span>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_10rem]">
+        <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_auto]">
           <input
             className="input text-sm"
             aria-label="Client IP or subnet"
@@ -388,7 +391,7 @@ export default function UpstreamSettings() {
           </select>
           <button
             type="button"
-            className="btn-secondary w-full justify-center"
+            className="btn-secondary whitespace-nowrap justify-center"
             onClick={addUpstreamRoute}
             disabled={loading || !newRouteClient.trim() || !newRouteUpstream || upstreamRoutes.some((route) => route.client === newRouteClient.trim())}
           >
@@ -398,22 +401,49 @@ export default function UpstreamSettings() {
 
         {upstreams.length === 0 && clientDoHResolvers.length === 0 && <p className="mt-3 text-sm text-gray-500">Add a routing-only DoH resolver or a default resolver before creating client routing rules.</p>}
         {upstreamRoutes.length > 0 && (
-          <ul className="mt-3 divide-y divide-gray-100 border-t border-gray-200 text-sm dark:divide-gray-700 dark:border-gray-700">
-            {upstreamRoutes.map((route) => (
-              <li key={route.client} className="grid gap-2 py-2 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_10rem] sm:items-center">
-                <span className="min-w-0 truncate font-mono">{route.client}</span>
-                <span className="min-w-0 truncate text-gray-500" title={route.upstream}>{clientDoHResolvers.find((resolver) => resolver.upstream === route.upstream)?.alias || aliases[route.upstream] || defaultAlias(route.upstream)}</span>
-                <button
-                  type="button"
-                  className="btn-secondary w-full justify-center"
-                  aria-label={`Remove client upstream rule ${route.client}`}
-                  onClick={() => setUpstreamRoutes((current) => current.filter((item) => item.client !== route.client))}
-                >
-                  <Trash2 size={14} /> Remove
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-4 overflow-hidden rounded-md border border-gray-200 dark:border-gray-700">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                <tr>
+                  <th className="px-3 py-2 text-left font-semibold">Client</th>
+                  <th className="px-3 py-2 text-left font-semibold">Type</th>
+                  <th className="px-3 py-2 text-left font-semibold">Resolver</th>
+                  <th className="px-3 py-2 text-right font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                {upstreamRoutes.map((route) => {
+                  const routingOnly = clientDoHResolvers.find((resolver) => resolver.upstream === route.upstream)
+                  const resolverLabel = routingOnly?.alias || aliases[route.upstream] || defaultAlias(route.upstream)
+                  const isSubnet = route.client.includes('/')
+                  return (
+                    <tr key={route.client} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                      <td className="px-3 py-2 font-mono">{route.client}</td>
+                      <td className="px-3 py-2">
+                        <span className={isSubnet ? 'badge-blue' : 'badge-gray'}>{isSubnet ? 'Subnet' : 'IP'}</span>
+                      </td>
+                      <td className="min-w-0 px-3 py-2">
+                        <p className="truncate font-medium" title={route.upstream}>{resolverLabel}</p>
+                        {resolverLabel !== route.upstream && (
+                          <p className="truncate font-mono text-xs text-gray-500" title={route.upstream}>{route.upstream}</p>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          className="btn-secondary justify-center px-3 py-1.5"
+                          aria-label={`Remove client upstream rule ${route.client}`}
+                          onClick={() => setUpstreamRoutes((current) => current.filter((item) => item.client !== route.client))}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
