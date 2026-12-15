@@ -385,14 +385,3 @@ blocky-webui/
 | GET | `/api/config` | Read parsed custom config JSON |
 | GET | `/api/config/export` | Download raw `custom.yaml` |
 | POST | `/api/config/import` | Import `custom.yaml` content (`{ content: string }`) and apply |
-
----
-
-## Next Steps
-
-- [x] ~~Write a converter script (`config/generate-blocky-config.ts`)~~ ✅ `backend/src/generate-blocky-config.ts` — run with `npm run generate`
-- [x] ~~Add real log ingestion~~ ✅ backend tails Blocky's CSV query log (`queryLog.type: csv`) when `BLOCKY_URL` is set
-- [x] ~~Add authentication (basic auth or token-based)~~ ✅ token-based auth via `AUTH_TOKEN` / `WEBUI_AUTH_TOKEN`
-- [x] ~~Persist logs to SQLite for historical queries~~ ✅ `LOG_DB_PATH` backed storage for `/api/logs`
-- [x] ~~Add export / import of `custom.yaml`~~ ✅ API + UI actions in List Files page
-- [x] ~~Dark mode support~~ ✅ light/dark theme toggle with persisted preference
