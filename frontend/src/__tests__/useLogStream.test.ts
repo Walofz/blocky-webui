@@ -9,8 +9,7 @@ afterEach(() => {
 })
 
 describe('useLogStream', () => {
-  it('keeps the latest 200 realtime events and sends auth outside the URL', async () => {
-    window.sessionStorage.setItem('blocky-auth-token', 'test-token')
+  it('keeps the latest 200 realtime events and relies on the session cookie', async () => {
     const events = Array.from({ length: 205 }, (_, index) => ({
       id: String(index),
       timestamp: new Date().toISOString(),
@@ -34,6 +33,7 @@ describe('useLogStream', () => {
     expect(result.current.logs[0].domain).toBe('domain-204.test')
     expect(result.current.logs[199].domain).toBe('domain-5.test')
     expect(fetchMock.mock.calls[0][0]).toBe('/events/logs')
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer test-token' })
+    expect(fetchMock.mock.calls[0][1].credentials).toBe('same-origin')
+    expect(fetchMock.mock.calls[0][1].headers).toBeUndefined()
   })
 })

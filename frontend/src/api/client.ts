@@ -1,36 +1,16 @@
 import axios from 'axios'
 
-const AUTH_TOKEN_STORAGE_KEY = 'blocky-auth-token'
 export const AUTH_REQUIRED_EVENT = 'blocky-auth-required'
-
-export function getAuthToken(): string {
-  if (typeof window === 'undefined') return ''
-  return window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)?.trim() ?? ''
-}
-
-export function setAuthToken(token: string): void {
-  if (typeof window === 'undefined') return
-  window.sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token.trim())
-}
-
-export function clearAuthToken(): void {
-  if (typeof window === 'undefined') return
-  window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY)
-}
 
 const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
 })
 
-api.interceptors.request.use((config) => {
-  const token = getAuthToken()
-  if (token) config.headers.Authorization = `Bearer ${token}`
-  return config
-})
-
 api.interceptors.response.use(undefined, (error) => {
-  if (axios.isAxiosError(error) && error.response?.status === 401 && typeof window !== 'undefined') {
+  // Login failures are 401 too, but they are handled by the sign-in form, not as an expired session.
+  const isAuthEndpoint = axios.isAxiosError(error) && (error.config?.url ?? '').startsWith('/auth/')
+  if (axios.isAxiosError(error) && error.response?.status === 401 && !isAuthEndpoint && typeof window !== 'undefined') {
     window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
   }
   return Promise.reject(error)
@@ -240,6 +220,20 @@ export interface BlockyUpdateResult {
   containerId?: string
   previousContainerId?: string
   rolledBack?: boolean
+}
+
+export interface AuthSession {
+  authEnabled: boolean
+  username?: string
+}
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+
+export const authApi = {
+  session: () => api.get<AuthSession>('/auth/session').then((r) => r.data),
+  login: (username: string, password: string) =>
+    api.post<AuthSession>('/auth/login', { username, password }).then((r) => r.data),
+  logout: () => api.post<{ ok: boolean }>('/auth/logout').then((r) => r.data),
 }
 
 // ─── Ads Profiles ─────────────────────────────────────────────────────────────

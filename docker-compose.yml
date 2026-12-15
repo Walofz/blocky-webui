@@ -26,6 +26,8 @@ services:
       # Container to restart when config changes (Blocky has no reload API)
       BLOCKY_CONTAINER: blocky
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      WEBUI_USERNAME: ${WEBUI_USERNAME:-admin}
+      WEBUI_PASSWORD: ${WEBUI_PASSWORD:-}
       AUTH_TOKEN: ${WEBUI_AUTH_TOKEN:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       BLOCKY_VERSION: ${BLOCKY_VERSION:-}

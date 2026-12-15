@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -10,12 +10,14 @@ import {
   Network,
   RefreshCw,
   BarChart3,
+  LogOut,
   Moon,
   Sun,
   ShieldCheck as BrandShield,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useTheme } from '../theme/ThemeContext'
+import { authApi } from '../api/client'
 
 const navGroups = [
   {
@@ -59,6 +61,22 @@ export default function Sidebar({ isDarkMode, toggleTheme, isOpen, onClose }: Si
     decreaseFontSize,
     increaseFontSize,
   } = useTheme()
+  const [authEnabled, setAuthEnabled] = useState(false)
+
+  useEffect(() => {
+    authApi.session()
+      .then((session) => setAuthEnabled(session.authEnabled))
+      .catch(() => setAuthEnabled(false))
+  }, [])
+
+  const signOut = async () => {
+    try {
+      await authApi.logout()
+    } finally {
+      // Reloading re-runs the session check in AuthGate, which shows the sign-in form.
+      window.location.reload()
+    }
+  }
 
   return (
     <aside
@@ -144,8 +162,18 @@ export default function Sidebar({ isDarkMode, toggleTheme, isOpen, onClose }: Si
         </div>
       </div>
 
-      <div className="border-t border-gray-200 px-5 py-3 text-xs text-gray-400 dark:border-gray-800 dark:text-gray-500">
-        Blocky WebUI v1.0
+      <div className="flex items-center justify-between gap-2 border-t border-gray-200 px-5 py-3 text-xs text-gray-400 dark:border-gray-800 dark:text-gray-500">
+        <span>Blocky WebUI v1.0</span>
+        {authEnabled && (
+          <button
+            type="button"
+            onClick={signOut}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
+          >
+            <LogOut size={16} strokeWidth={1.8} />
+            Sign out
+          </button>
+        )}
       </div>
     </aside>
   )

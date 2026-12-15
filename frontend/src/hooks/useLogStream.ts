@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { AUTH_REQUIRED_EVENT, getAuthToken, LogEntry } from '../api/client'
+import { AUTH_REQUIRED_EVENT, LogEntry } from '../api/client'
 
 interface SSEFilters {
   domain?: string
@@ -34,9 +34,9 @@ export function useLogStream(filters: SSEFilters, maxEntries = 200) {
       while (active) {
         controller = new AbortController()
         try {
-          const token = getAuthToken()
+          // The session cookie is sent automatically on same-origin requests.
           const response = await fetch(buildUrl(), {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            credentials: 'same-origin',
             signal: controller.signal,
           })
 

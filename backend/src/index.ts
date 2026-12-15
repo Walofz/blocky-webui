@@ -12,6 +12,7 @@ import configRouter from './routes/config'
 import clientsRouter from './routes/clients'
 import listUpdatesRouter from './routes/listUpdates'
 import versionRouter from './routes/version'
+import authRouter from './routes/auth'
 import { startDemoLogs } from './services/logService'
 import { startLogIngest } from './services/logIngest'
 import { initLogStore } from './services/logStore'
@@ -28,6 +29,9 @@ app.use(express.json())
 app.get('/health', (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() })
 })
+
+// Auth endpoints (session, login, logout) must stay reachable without a session.
+app.use('/api/auth', authRouter)
 
 app.use('/api', requireAuth)
 app.use('/events', requireAuth)
@@ -70,7 +74,7 @@ async function bootstrap(): Promise<void> {
     console.log(`Blocky WebUI backend running on http://localhost:${PORT}`)
     console.log(`  Config dir: ${process.env.CONFIG_DIR ?? '../config'}`)
     if (isAuthEnabled()) {
-      console.log('  Auth: enabled (token-based)')
+      console.log('  Auth: enabled (username/password sign-in)')
     } else {
       console.log('  Auth: disabled')
     }
