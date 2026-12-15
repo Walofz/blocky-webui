@@ -1,22 +1,23 @@
 import React, { FormEvent, useEffect, useState } from 'react'
 import axios from 'axios'
-import { AUTH_REQUIRED_EVENT, clearAuthToken, dashboardApi, setAuthToken } from '../api/client'
+import { ShieldCheck } from 'lucide-react'
+import { AUTH_REQUIRED_EVENT, authApi } from '../api/client'
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'checking' | 'login' | 'ready' | 'error'>('checking')
-  const [token, setToken] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const verifyAccess = async (showTokenError = false) => {
+  const verifySession = async () => {
     setStatus('checking')
     try {
-      await dashboardApi.get()
+      await authApi.session()
       setError('')
       setStatus('ready')
     } catch (err) {
       if (axios.isAxiosError(err) && err.response?.status === 401) {
-        clearAuthToken()
-        setError(showTokenError ? 'The API token is invalid.' : '')
         setStatus('login')
         return
       }
@@ -26,23 +27,32 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   useEffect(() => {
-    const handleUnauthorized = () => {
-      clearAuthToken()
-      setError('Authentication expired. Enter the API token again.')
+    const handleSessionExpired = () => {
+      setPassword('')
+      setError('Your session has expired. Sign in again.')
       setStatus('login')
     }
-    window.addEventListener(AUTH_REQUIRED_EVENT, handleUnauthorized)
-    void verifyAccess()
-    return () => window.removeEventListener(AUTH_REQUIRED_EVENT, handleUnauthorized)
+    window.addEventListener(AUTH_REQUIRED_EVENT, handleSessionExpired)
+    void verifySession()
+    return () => window.removeEventListener(AUTH_REQUIRED_EVENT, handleSessionExpired)
   }, [])
 
-  const submitToken = async (event: FormEvent<HTMLFormElement>) => {
+  const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setStatus('checking')
+    setSubmitting(true)
     setError('')
-    setAuthToken(token)
-    await verifyAccess(true)
-    setToken('')
+    try {
+      await authApi.login(username.trim(), password)
+      setPassword('')
+      setError('')
+      setStatus('ready')
+    } catch (err) {
+      const serverMessage = axios.isAxiosError(err) ? err.response?.data?.error : undefined
+      setPassword('')
+      setError(typeof serverMessage === 'string' ? serverMessage : 'Could not connect to the backend.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   if (status === 'ready') return <>{children}</>
@@ -53,30 +63,56 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 text-slate-600">
         <p>{error}</p>
-        <button className="btn-primary" onClick={() => void verifyAccess()}>Retry</button>
+        <button className="btn-primary" onClick={() => void verifySession()}>Retry</button>
       </div>
     )
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <form className="w-full max-w-sm space-y-4 rounded-xl bg-white p-6 shadow" onSubmit={submitToken}>
-        <h1 className="text-xl font-semibold text-slate-900">Authentication required</h1>
-        <label className="block space-y-1 text-sm text-slate-600">
-          <span>API token</span>
-          <input
-            autoComplete="current-password"
-            className="input w-full"
-            onChange={(event) => setToken(event.target.value)}
-            type="password"
-            value={token}
-          />
-        </label>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button className="btn-primary w-full" disabled={!token.trim()} type="submit">
-          Sign in
-        </button>
-      </form>
+    <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4 dark:bg-gray-950">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center gap-2 text-center">
+          <ShieldCheck className="text-emerald-600 dark:text-emerald-400" size={40} strokeWidth={1.8} />
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">Blocky</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Sign in to manage DNS protection</p>
+        </div>
+
+        <form
+          aria-label="Sign in"
+          className="space-y-4 rounded-xl bg-white p-6 shadow dark:bg-gray-900"
+          onSubmit={submitLogin}
+        >
+          <label className="block space-y-1 text-sm text-gray-600 dark:text-gray-300">
+            <span>Username</span>
+            <input
+              autoComplete="username"
+              autoFocus
+              className="input w-full"
+              onChange={(event) => setUsername(event.target.value)}
+              type="text"
+              value={username}
+            />
+          </label>
+          <label className="block space-y-1 text-sm text-gray-600 dark:text-gray-300">
+            <span>Password</span>
+            <input
+              autoComplete="current-password"
+              className="input w-full"
+              onChange={(event) => setPassword(event.target.value)}
+              type="password"
+              value={password}
+            />
+          </label>
+          {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+          <button
+            className="btn-primary w-full"
+            disabled={submitting || !username.trim() || !password}
+            type="submit"
+          >
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+      </div>
     </div>
   )
 }

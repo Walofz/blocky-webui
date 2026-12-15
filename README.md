@@ -78,7 +78,9 @@ Open **http://localhost** in your browser.
 | `BLOCKY_URL` | `http://host.docker.internal:4000` | Blocky HTTP API — no change needed for this compose setup |
 | `WEBUI_PORT` | `80` | Host port to expose the frontend on |
 | `CORS_ORIGIN` | `http://localhost` | CORS origin for the backend |
-| `WEBUI_AUTH_TOKEN` | *(unset)* | Optional shared API token. When set, the frontend prompts for it and keeps it for the current browser tab |
+| `WEBUI_USERNAME` | `admin` | Username for the sign-in form. Used together with `WEBUI_PASSWORD` |
+| `WEBUI_PASSWORD` | *(unset)* | Password for the sign-in form. When set, the WebUI requires sign-in (see [Authentication](#authentication)) |
+| `WEBUI_AUTH_TOKEN` | *(unset)* | Optional API token for scripts (`Authorization: Bearer`). Also used as the sign-in password if `WEBUI_PASSWORD` is unset |
 | `GITHUB_TOKEN` | *(unset)* | Optional GitHub token used by the Blocky version check to avoid the GitHub API rate limit |
 
 ### Services
@@ -193,7 +195,9 @@ CONFIG_DIR=/etc/blocky npm run dev
 | `LOG_DIR` | `$CONFIG_DIR/logs` | Directory where Blocky writes its CSV query log files (tailed for realtime logs) |
 | `LOG_DB_PATH` | `$CONFIG_DIR/logs.sqlite` | SQLite database file used to persist DNS query logs for historical queries |
 | `CORS_ORIGIN` | `http://localhost:3000` | Allowed CORS origin |
-| `AUTH_TOKEN` | *(unset)* | Optional bearer token required for `/api/*` and `/events/*` when set |
+| `WEBUI_USERNAME` | `admin` | Sign-in username |
+| `WEBUI_PASSWORD` | *(unset)* | Sign-in password. Enables the sign-in form when set |
+| `AUTH_TOKEN` | *(unset)* | Optional API token accepted as `Authorization: Bearer` / `x-api-token` on `/api/*` and `/events/*`. Also used as the sign-in password if `WEBUI_PASSWORD` is unset |
 | `BLOCKY_VERSION` | *(auto-detected)* | Optional version override for the Blocky update check. By default the backend reads the version from Blocky's HTTP page or the Docker image label. |
 | `GITHUB_TOKEN` | *(unset)* | Optional GitHub token used to check the latest Blocky release without hitting the unauthenticated API rate limit |
 | `BLOCKY_GITHUB_REPO` | `0xERR0R/blocky` | GitHub repository used for the latest Blocky release check |
@@ -247,14 +251,18 @@ bootstrapDns:
 
 Alternatively, add a `resolvFile` path, such as `/etc/resolv.conf`, instead of an upstream. `resolvFile` cannot be combined with `upstream` or `ips`. The **Check health** action checks whether the resolver endpoint can be reached (including TLS for DoH/DoT); it does not send a DNS query.
 
-### Authentication (token-based)
+### Authentication
 
-Set `WEBUI_AUTH_TOKEN` in the project `.env` file when using Docker Compose. Compose passes it to:
-- backend as `AUTH_TOKEN`
+Set `WEBUI_PASSWORD` (and optionally `WEBUI_USERNAME`, default `admin`) in the project `.env` file when using Docker Compose. When set, the WebUI shows a sign-in form, like AdGuard Home:
 
-When enabled:
-- The frontend prompts for the token and stores it in `sessionStorage` for the current tab.
-- API and SSE requests send `Authorization: Bearer <token>`; the token is not embedded in the frontend build or placed in URLs.
+- A successful sign-in sets an `HttpOnly` session cookie (`blocky_session`, `SameSite=Lax`, valid for 24 hours). The browser sends it automatically with API and SSE requests.
+- Sessions are kept in memory, so restarting the backend signs everyone out.
+- Use **Sign out** at the bottom of the sidebar to end the session.
+- After 10 failed sign-in attempts from the same client IP within 15 minutes, further attempts are rejected with HTTP 429 for the rest of that window.
+
+Scripts can still call the API with `WEBUI_AUTH_TOKEN` (passed to the backend as `AUTH_TOKEN`) via `Authorization: Bearer <token>`. If `WEBUI_PASSWORD` is not set, `WEBUI_AUTH_TOKEN` is also the sign-in password, so existing token-only setups keep working.
+
+The session cookie is not marked `Secure`. If you serve the WebUI over HTTPS through a reverse proxy, add the `Secure` attribute there.
 
 ---
 
@@ -362,7 +370,7 @@ blocky-webui/
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/logs` | Recent logs (query params: domain, clientIP, group, action, limit) |
-| GET | `/events/logs` | SSE stream (same query params for server-side filtering; sends bearer auth header when enabled) |
+| GET | `/events/logs` | SSE stream (same query params for server-side filtering; requires a session cookie or bearer token when auth is enabled) |
 
 ### Dashboard
 | Method | Path | Description |

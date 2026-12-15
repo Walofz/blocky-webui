@@ -1,8 +1,9 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Layout from '../components/Layout'
+import { authApi } from '../api/client'
 import { ThemeProvider } from '../theme/ThemeContext'
 
 function renderLayout(initialPath = '/') {
@@ -38,8 +39,13 @@ beforeEach(() => {
   })
 })
 
+beforeEach(() => {
+  vi.spyOn(authApi, 'session').mockResolvedValue({ authEnabled: false })
+})
+
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
 })
 
 describe('Layout theme toggle', () => {
