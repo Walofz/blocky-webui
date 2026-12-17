@@ -58,7 +58,7 @@ export default function UpstreamSettings() {
   const [upstreamRoutes, setUpstreamRoutes] = useState<UpstreamRoute[]>([])
   const [conditionalUpstreams, setConditionalUpstreams] = useState<ConditionalUpstream[]>([])
   const [newConditionalDomain, setNewConditionalDomain] = useState('')
-  const [newConditionalResolvers, setNewConditionalResolvers] = useState('')
+  const [newConditionalResolvers, setNewConditionalResolvers] = useState<string[]>([])
   const [aliases, setAliases] = useState<UpstreamAliases>({})
   const [bootstrapDns, setBootstrapDns] = useState<BootstrapDnsEntry[]>([])
   const [newUpstream, setNewUpstream] = useState('')
@@ -138,6 +138,10 @@ export default function UpstreamSettings() {
     setUpstreamRoutes((current) => current
       .map((route) => ({ ...route, upstreams: route.upstreams.filter((value) => value !== upstream) }))
       .filter((route) => route.upstreams.length > 0))
+    setConditionalUpstreams((current) => current
+      .map((rule) => ({ ...rule, upstreams: rule.upstreams.filter((value) => value !== upstream) }))
+      .filter((rule) => rule.upstreams.length > 0))
+    setNewConditionalResolvers((current) => current.filter((value) => value !== upstream))
     if (newRouteUpstream === upstream) setNewRouteUpstream('')
   }
 
@@ -170,15 +174,21 @@ export default function UpstreamSettings() {
     setError(null)
   }
 
+  const toggleConditionalResolver = (upstream: string) => {
+    setNewConditionalResolvers((current) => {
+      if (current.includes(upstream)) return current.filter((value) => value !== upstream)
+      return current.length >= 3 ? current : [...current, upstream]
+    })
+  }
+
   const addConditionalUpstream = () => {
     const domain = normalizeConditionalDomain(newConditionalDomain)
-    const resolvers = Array.from(new Set(newConditionalResolvers.split(',').map((item) => item.trim()).filter(Boolean)))
     if (!CONDITIONAL_DOMAIN_RE.test(domain)) {
       setError('Enter a valid domain or TLD, for example fritz.box or lan')
       return
     }
-    if (resolvers.length === 0 || resolvers.length > 5 || !resolvers.every((resolver) => isSupportedUpstream(resolver))) {
-      setError('Enter 1–5 valid resolver endpoints (IP, tcp-tls:host:port, or https:// DoH URL), separated by commas')
+    if (newConditionalResolvers.length === 0 || newConditionalResolvers.length > 3) {
+      setError('Select 1–3 routing-only resolvers')
       return
     }
     if (conditionalUpstreams.some((rule) => rule.domain === domain)) {
@@ -189,9 +199,9 @@ export default function UpstreamSettings() {
       setError('At most 64 conditional domain rules are allowed')
       return
     }
-    setConditionalUpstreams((current) => [...current, { domain, upstreams: resolvers }])
+    setConditionalUpstreams((current) => [...current, { domain, upstreams: newConditionalResolvers }])
     setNewConditionalDomain('')
-    setNewConditionalResolvers('')
+    setNewConditionalResolvers([])
     setError(null)
   }
 
@@ -576,12 +586,12 @@ export default function UpstreamSettings() {
         <div className="mb-4 flex items-baseline justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Domain routing</h2>
-            <p className="mt-1 text-sm text-gray-500">Send queries for a domain and all of its subdomains to specific resolvers, for example fritz.box to your router. Other domains keep using the default resolvers.</p>
+            <p className="mt-1 text-sm text-gray-500">Send queries for a domain and all of its subdomains to up to three routing-only resolvers, for example fritz.box to your router. Other domains keep using the default resolvers.</p>
           </div>
           <span className="text-sm tabular-nums text-gray-500">{conditionalUpstreams.length}</span>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_auto]">
+        <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_auto]">
           <input
             className="input text-sm"
             aria-label="Domain or TLD"
@@ -590,25 +600,46 @@ export default function UpstreamSettings() {
             onChange={(event) => setNewConditionalDomain(event.target.value)}
             disabled={loading}
           />
-          <input
-            className="input text-sm"
-            aria-label="Domain resolvers"
-            placeholder="192.168.1.1, tcp-tls:dns.example:853"
-            value={newConditionalResolvers}
-            onChange={(event) => setNewConditionalResolvers(event.target.value)}
-            disabled={loading}
-          />
           <button
             type="button"
             className="btn-secondary whitespace-nowrap justify-center"
             onClick={addConditionalUpstream}
-            disabled={loading || !newConditionalDomain.trim() || !newConditionalResolvers.trim()}
+            disabled={loading || !newConditionalDomain.trim() || newConditionalResolvers.length === 0}
           >
             <Plus size={14} /> Add domain rule
           </button>
         </div>
 
-        <p className="mt-2 text-xs text-gray-500">Separate multiple resolvers with commas (up to five). Plain DNS, DoT, and DoH endpoints are accepted. Subdomains are matched automatically.</p>
+        <fieldset className="mt-3" disabled={loading}>
+          <legend className="mb-2 text-xs text-gray-500">Routing-only resolvers (select 1–3)</legend>
+          {clientDoHResolvers.length === 0 ? (
+            <p className="text-sm text-gray-500">Add a routing-only resolver in the section above first.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {clientDoHResolvers.map((resolver) => {
+                const checked = newConditionalResolvers.includes(resolver.upstream)
+                const limitReached = !checked && newConditionalResolvers.length >= 3
+                return (
+                  <label
+                    key={resolver.upstream}
+                    className={`inline-flex items-center gap-1.5 rounded-md border border-gray-200 px-2 py-1 text-sm dark:border-gray-700 ${limitReached ? 'opacity-50' : ''}`}
+                    title={resolver.upstream}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={limitReached}
+                      onChange={() => toggleConditionalResolver(resolver.upstream)}
+                    />
+                    <span>{resolver.alias}</span>
+                  </label>
+                )
+              })}
+            </div>
+          )}
+        </fieldset>
+
+        <p className="mt-2 text-xs text-gray-500">Up to three resolvers per domain. Subdomains are matched automatically.</p>
 
         {conditionalUpstreams.length > 0 && (
           <ul className="mt-4 divide-y divide-gray-100 border-t border-gray-200 text-sm dark:divide-gray-700 dark:border-gray-700">
@@ -616,7 +647,9 @@ export default function UpstreamSettings() {
               <li key={rule.domain} className="flex items-center justify-between gap-3 py-2">
                 <div className="min-w-0">
                   <p className="truncate font-mono" title={rule.domain}>{rule.domain}</p>
-                  <p className="truncate font-mono text-xs text-gray-500" title={rule.upstreams.join(', ')}>{rule.upstreams.join(', ')}</p>
+                  <p className="truncate text-xs text-gray-500" title={rule.upstreams.join(', ')}>
+                    {rule.upstreams.map((upstream) => clientDoHResolvers.find((resolver) => resolver.upstream === upstream)?.alias ?? upstream).join(', ')}
+                  </p>
                 </div>
                 <button
                   type="button"

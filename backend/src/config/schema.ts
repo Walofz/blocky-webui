@@ -136,7 +136,7 @@ export const ConditionalUpstreamSchema = z.object({
   upstreams: z
     .array(UpstreamEntrySchema)
     .min(1, 'Add at least one resolver')
-    .max(5, 'A domain rule can use at most 5 resolvers')
+    .max(3, 'A domain rule can use at most 3 routing-only resolvers')
     .transform((items) => Array.from(new Set(items))),
 })
 export const ConditionalUpstreamsSchema = z
@@ -355,11 +355,16 @@ export function validateCustomConfig(config: CustomConfig): string[] {
     }
   }
 
-  // Conditional domain rules: one rule per domain
+  // Conditional domain rules: one rule per domain, using only routing-only resolvers
   const seenConditionalDomains = new Set<string>()
   for (const rule of config.conditionalUpstreams) {
     if (seenConditionalDomains.has(rule.domain)) errors.push(`Duplicate conditional domain rule: "${rule.domain}"`)
     seenConditionalDomains.add(rule.domain)
+    for (const upstream of rule.upstreams) {
+      if (!routingOnlyUpstreams.has(upstream)) {
+        errors.push(`Domain rule "${rule.domain}" references an unknown routing-only resolver "${upstream}"`)
+      }
+    }
   }
 
   // Duplicate DNS domains with same type

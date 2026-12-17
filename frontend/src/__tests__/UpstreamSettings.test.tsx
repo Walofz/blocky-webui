@@ -291,16 +291,34 @@ describe('Upstream DNS settings', () => {
     })
   })
 
-  it('adds a domain rule that sends a domain and its subdomains to chosen resolvers', async () => {
+  const routingResolvers = [
+    { upstream: '192.168.178.1', alias: 'Router' },
+    { upstream: 'tcp-tls:dns.example:853', alias: 'Home DoT' },
+    { upstream: '1.1.1.1', alias: 'Cloudflare IPv4' },
+    { upstream: 'https://family.example/dns-query', alias: 'Family DoH' },
+  ]
+
+  const loadWithRoutingResolvers = () => {
+    vi.mocked(logsApi.getUpstreamConfig).mockResolvedValueOnce({
+      upstreams: ['https://cloudflare-dns.com/dns-query'],
+      clientDoHResolvers: routingResolvers,
+      upstreamRoutes: [],
+      conditionalUpstreams: [],
+      upstreamAliases: { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+      bootstrapDns: [],
+    })
+  }
+
+  it('adds a domain rule that sends a domain and its subdomains to selected routing-only resolvers', async () => {
+    loadWithRoutingResolvers()
     render(<UpstreamSettings />)
 
     await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
     fireEvent.change(screen.getByRole('textbox', { name: 'Domain or TLD' }), {
       target: { value: '*.Fritz.Box.' },
     })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Domain resolvers' }), {
-      target: { value: '192.168.178.1, 192.168.178.1, tcp-tls:dns.example:853' },
-    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Router' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Home DoT' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add domain rule' }))
 
     expect(screen.getByText('fritz.box')).toBeInTheDocument()
@@ -312,26 +330,57 @@ describe('Upstream DNS settings', () => {
         { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
         [],
         [],
-        [],
+        routingResolvers,
         undefined,
         [{ domain: 'fritz.box', upstreams: ['192.168.178.1', 'tcp-tls:dns.example:853'] }],
       )
     })
   })
 
+  it('allows at most three routing-only resolvers per domain rule', async () => {
+    loadWithRoutingResolvers()
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Router' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Home DoT' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Cloudflare IPv4' }))
+
+    expect(screen.getByRole('checkbox', { name: 'Family DoH' })).toBeDisabled()
+  })
+
   it('rejects an invalid domain for a domain rule', async () => {
+    loadWithRoutingResolvers()
     render(<UpstreamSettings />)
 
     await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
     fireEvent.change(screen.getByRole('textbox', { name: 'Domain or TLD' }), {
       target: { value: 'not a domain' },
     })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Domain resolvers' }), {
-      target: { value: '192.168.178.1' },
-    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Router' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add domain rule' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid domain or TLD')
     expect(screen.queryByRole('button', { name: /Remove domain rule/ })).not.toBeInTheDocument()
+  })
+
+  it('drops a removed routing-only resolver from domain rules', async () => {
+    loadWithRoutingResolvers()
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Domain or TLD' }), {
+      target: { value: 'fritz.box' },
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Router' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Home DoT' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add domain rule' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove routing resolver Router' }))
+    expect(screen.getByRole('button', { name: 'Remove domain rule fritz.box' })).toBeInTheDocument()
+    expect(screen.getByText('Home DoT', { selector: 'p' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove routing resolver Home DoT' }))
+    expect(screen.queryByRole('button', { name: 'Remove domain rule fritz.box' })).not.toBeInTheDocument()
   })
 })

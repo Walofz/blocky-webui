@@ -68,6 +68,8 @@ function main() {
     clientDoHResolvers: [
       { upstream: 'https://doh-only.example/dns-query', alias: 'Client DoH' },
       { upstream: 'https://unused.example/dns-query', alias: 'Unused DoH' },
+      { upstream: '192.168.178.1', alias: 'Router' },
+      { upstream: 'tcp-tls:dns.example:853', alias: 'Home DoT' },
     ],
     upstreamRoutes: [
       { client: '192.168.0.0/24', upstreams: ['https://dns.google/dns-query'] },
@@ -130,7 +132,20 @@ function main() {
     ],
   })
   assert(duplicateErrors.some((error) => error.includes('Duplicate conditional domain rule: "fritz.box"')), 'duplicate conditional domains should be rejected')
-  assert(!validateCustomConfig(custom).some((error) => error.includes('conditional')), 'valid conditional rules should pass cross-field validation')
+  assert.deepStrictEqual(
+    validateCustomConfig(custom).filter((error) => error.includes('Domain rule') || error.includes('conditional')),
+    [],
+    'valid domain rules should pass cross-field validation',
+  )
+
+  const unregisteredErrors = validateCustomConfig({
+    ...custom,
+    conditionalUpstreams: [{ domain: 'nas.lan', upstreams: ['https://not-registered.example/dns-query'] }],
+  })
+  assert(unregisteredErrors.some((error) => error.includes('unknown routing-only resolver "https://not-registered.example/dns-query"')), 'domain rules must reference registered routing-only resolvers')
+  assert.throws(() => ConditionalUpstreamsSchema.parse([
+    { domain: 'fritz.box', upstreams: ['192.168.178.1', '192.168.178.2', '192.168.178.3', '192.168.178.4'] },
+  ]), 'a domain rule should accept at most 3 resolvers')
 
   const inheritedPath = generateBlockyConfig({ ...custom, statisticsEnabled: undefined }, tempDir)
   const inherited = yaml.load(fs.readFileSync(inheritedPath, 'utf8').replace(/^#.*\n/gm, '')) as {
