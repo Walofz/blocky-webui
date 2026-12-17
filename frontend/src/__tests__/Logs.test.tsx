@@ -92,6 +92,24 @@ describe('Logs history pagination', () => {
     expect(alias.closest('td')).toHaveAttribute('title', 'https://d.adguard-dns.com/dns-query')
   })
 
+  it('shows which Ads Profile blocked a query', async () => {
+    vi.mocked(logsApi.list).mockResolvedValue([{
+      id: 'blocked-1',
+      timestamp: new Date().toISOString(),
+      clientIP: '192.168.1.10',
+      domain: 'ads.example.test',
+      status: 'BLOCKED',
+      recordType: 'A',
+      action: 'block' as const,
+      adsProfile: 'ads-strict',
+    }])
+    render(<Logs />)
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+
+    const profile = await screen.findByText('ads-strict')
+    expect(profile).toHaveAttribute('title', 'Blocked by Ads Profile: ads-strict')
+  })
+
   it('shows 200 rows per page and navigates to the next page', async () => {
     render(<Logs />)
     fireEvent.click(screen.getByRole('button', { name: 'History' }))

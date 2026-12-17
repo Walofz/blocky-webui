@@ -284,9 +284,16 @@ export default function Logs() {
                   </td>
                   <td className="px-3 py-1.5">
                     {log.status === 'BLOCKED' ? (
-                      <span className="badge-red flex items-center gap-1">
-                        <ShieldOff size={10} /> BLOCKED
-                      </span>
+                      <div className="flex flex-col items-start gap-0.5">
+                        <span className="badge-red flex items-center gap-1">
+                          <ShieldOff size={10} /> BLOCKED
+                        </span>
+                        {log.adsProfile && (
+                          <span className="block max-w-full truncate text-[10px] text-red-700 dark:text-red-300" title={`Blocked by Ads Profile: ${log.adsProfile}`}>
+                            {log.adsProfile}
+                          </span>
+                        )}
+                      </div>
                     ) : log.status === 'RESOLVED' ? (
                       <span className="badge-green flex items-center gap-1">
                         <ShieldCheck size={10} /> RESOLVED

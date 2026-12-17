@@ -60,6 +60,7 @@ export interface LogEntry {
   recordType?: string
   action: 'allow' | 'block'
   responseTime?: number
+  adsProfile?: string
 }
 
 export interface DashboardData {
