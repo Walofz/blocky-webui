@@ -67,6 +67,7 @@ describe('Upstream DNS settings', () => {
         [],
         [],
         undefined,
+        [],
       )
     })
     expect(await screen.findByRole('status')).toHaveTextContent('Blocky restarted with new config')
@@ -101,6 +102,7 @@ describe('Upstream DNS settings', () => {
         [],
         [],
         undefined,
+        [],
       )
     })
   })
@@ -131,6 +133,7 @@ describe('Upstream DNS settings', () => {
         [{ client: '192.168.0.0/24', upstreams: ['https://cloudflare-dns.com/dns-query'] }],
         [],
         undefined,
+        [],
       )
     })
   })
@@ -174,6 +177,7 @@ describe('Upstream DNS settings', () => {
         [{ client: '192.168.0.20', upstreams: ['https://cloudflare-dns.com/dns-query', 'tcp-tls:dns.google:853'] }],
         [],
         undefined,
+        [],
       )
     })
   })
@@ -225,6 +229,7 @@ describe('Upstream DNS settings', () => {
         [{ client: '192.168.0.10', upstreams: ['https://family-dns.example/dns-query'] }],
         [{ upstream: 'https://family-dns.example/dns-query', alias: 'Family DoH' }],
         undefined,
+        [],
       )
     })
   })
@@ -259,6 +264,7 @@ describe('Upstream DNS settings', () => {
         [{ client: '192.168.0.10', upstreams: ['1.1.1.1'] }],
         [{ upstream: '1.1.1.1', alias: 'Cloudflare IPv4' }],
         undefined,
+        [],
       )
     })
   })
@@ -280,7 +286,52 @@ describe('Upstream DNS settings', () => {
         [],
         [],
         'strict',
+        [],
       )
     })
+  })
+
+  it('adds a domain rule that sends a domain and its subdomains to chosen resolvers', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Domain or TLD' }), {
+      target: { value: '*.Fritz.Box.' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Domain resolvers' }), {
+      target: { value: '192.168.178.1, 192.168.178.1, tcp-tls:dns.example:853' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add domain rule' }))
+
+    expect(screen.getByText('fritz.box')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query'],
+        { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+        [],
+        [],
+        [],
+        undefined,
+        [{ domain: 'fritz.box', upstreams: ['192.168.178.1', 'tcp-tls:dns.example:853'] }],
+      )
+    })
+  })
+
+  it('rejects an invalid domain for a domain rule', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Domain or TLD' }), {
+      target: { value: 'not a domain' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Domain resolvers' }), {
+      target: { value: '192.168.178.1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add domain rule' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid domain or TLD')
+    expect(screen.queryByRole('button', { name: /Remove domain rule/ })).not.toBeInTheDocument()
   })
 })

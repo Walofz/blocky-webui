@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Activity, Plus, Save, Trash2, X } from 'lucide-react'
-import { BootstrapDnsEntry, ClientDoHResolver, logsApi, UpstreamAliases, UpstreamHealth, UpstreamRoute, UpstreamStrategy } from '../api/client'
+import { BootstrapDnsEntry, ClientDoHResolver, ConditionalUpstream, logsApi, UpstreamAliases, UpstreamHealth, UpstreamRoute, UpstreamStrategy } from '../api/client'
 
 const UPSTREAM_PRESETS = [
   'https://cloudflare-dns.com/dns-query',
@@ -37,6 +37,12 @@ function isSupportedUpstream(value: string): boolean {
   }
 }
 
+const CONDITIONAL_DOMAIN_RE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/
+
+function normalizeConditionalDomain(value: string): string {
+  return value.trim().toLowerCase().replace(/^\*\./, '').replace(/\.$/, '')
+}
+
 function getErrorMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'response' in error) {
     const response = (error as { response?: { data?: { error?: string; details?: string[] } } }).response
@@ -50,6 +56,9 @@ export default function UpstreamSettings() {
   const [upstreamStrategy, setUpstreamStrategy] = useState<UpstreamStrategy | ''>('')
   const [clientDoHResolvers, setClientDoHResolvers] = useState<ClientDoHResolver[]>([])
   const [upstreamRoutes, setUpstreamRoutes] = useState<UpstreamRoute[]>([])
+  const [conditionalUpstreams, setConditionalUpstreams] = useState<ConditionalUpstream[]>([])
+  const [newConditionalDomain, setNewConditionalDomain] = useState('')
+  const [newConditionalResolvers, setNewConditionalResolvers] = useState('')
   const [aliases, setAliases] = useState<UpstreamAliases>({})
   const [bootstrapDns, setBootstrapDns] = useState<BootstrapDnsEntry[]>([])
   const [newUpstream, setNewUpstream] = useState('')
@@ -73,6 +82,7 @@ export default function UpstreamSettings() {
       setUpstreamStrategy(config.upstreamStrategy ?? '')
       setClientDoHResolvers(config.clientDoHResolvers)
       setUpstreamRoutes(config.upstreamRoutes)
+      setConditionalUpstreams(config.conditionalUpstreams ?? [])
       setAliases(config.upstreamAliases)
       setBootstrapDns(config.bootstrapDns)
     }).catch(() => {
@@ -160,6 +170,31 @@ export default function UpstreamSettings() {
     setError(null)
   }
 
+  const addConditionalUpstream = () => {
+    const domain = normalizeConditionalDomain(newConditionalDomain)
+    const resolvers = Array.from(new Set(newConditionalResolvers.split(',').map((item) => item.trim()).filter(Boolean)))
+    if (!CONDITIONAL_DOMAIN_RE.test(domain)) {
+      setError('Enter a valid domain or TLD, for example fritz.box or lan')
+      return
+    }
+    if (resolvers.length === 0 || resolvers.length > 5 || !resolvers.every((resolver) => isSupportedUpstream(resolver))) {
+      setError('Enter 1–5 valid resolver endpoints (IP, tcp-tls:host:port, or https:// DoH URL), separated by commas')
+      return
+    }
+    if (conditionalUpstreams.some((rule) => rule.domain === domain)) {
+      setError(`A domain rule for ${domain} already exists`)
+      return
+    }
+    if (conditionalUpstreams.length >= 64) {
+      setError('At most 64 conditional domain rules are allowed')
+      return
+    }
+    setConditionalUpstreams((current) => [...current, { domain, upstreams: resolvers }])
+    setNewConditionalDomain('')
+    setNewConditionalResolvers('')
+    setError(null)
+  }
+
   const addBootstrapDns = () => {
     const upstream = bootstrapUpstream.trim()
     const resolvFile = bootstrapResolvFile.trim()
@@ -191,11 +226,12 @@ export default function UpstreamSettings() {
           .map(([upstream, alias]) => [upstream, alias.trim()])
           .filter(([, alias]) => Boolean(alias)),
       )
-      const saved = await logsApi.saveUpstreams(upstreams, cleanAliases, bootstrapDns, upstreamRoutes, clientDoHResolvers, upstreamStrategy || undefined)
+      const saved = await logsApi.saveUpstreams(upstreams, cleanAliases, bootstrapDns, upstreamRoutes, clientDoHResolvers, upstreamStrategy || undefined, conditionalUpstreams)
       setUpstreams(saved.upstreams)
       setUpstreamStrategy(saved.upstreamStrategy ?? '')
       setClientDoHResolvers(saved.clientDoHResolvers)
       setUpstreamRoutes(saved.upstreamRoutes)
+      setConditionalUpstreams(saved.conditionalUpstreams ?? [])
       setAliases(saved.upstreamAliases)
       setBootstrapDns(saved.bootstrapDns)
       if (!saved.reload.ok || /skipped|restart blocky to apply/i.test(saved.reload.message)) {
@@ -533,6 +569,66 @@ export default function UpstreamSettings() {
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      <section className="card mb-5">
+        <div className="mb-4 flex items-baseline justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Domain routing</h2>
+            <p className="mt-1 text-sm text-gray-500">Send queries for a domain and all of its subdomains to specific resolvers, for example fritz.box to your router. Other domains keep using the default resolvers.</p>
+          </div>
+          <span className="text-sm tabular-nums text-gray-500">{conditionalUpstreams.length}</span>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_auto]">
+          <input
+            className="input text-sm"
+            aria-label="Domain or TLD"
+            placeholder="fritz.box or lan"
+            value={newConditionalDomain}
+            onChange={(event) => setNewConditionalDomain(event.target.value)}
+            disabled={loading}
+          />
+          <input
+            className="input text-sm"
+            aria-label="Domain resolvers"
+            placeholder="192.168.1.1, tcp-tls:dns.example:853"
+            value={newConditionalResolvers}
+            onChange={(event) => setNewConditionalResolvers(event.target.value)}
+            disabled={loading}
+          />
+          <button
+            type="button"
+            className="btn-secondary whitespace-nowrap justify-center"
+            onClick={addConditionalUpstream}
+            disabled={loading || !newConditionalDomain.trim() || !newConditionalResolvers.trim()}
+          >
+            <Plus size={14} /> Add domain rule
+          </button>
+        </div>
+
+        <p className="mt-2 text-xs text-gray-500">Separate multiple resolvers with commas (up to five). Plain DNS, DoT, and DoH endpoints are accepted. Subdomains are matched automatically.</p>
+
+        {conditionalUpstreams.length > 0 && (
+          <ul className="mt-4 divide-y divide-gray-100 border-t border-gray-200 text-sm dark:divide-gray-700 dark:border-gray-700">
+            {conditionalUpstreams.map((rule) => (
+              <li key={rule.domain} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate font-mono" title={rule.domain}>{rule.domain}</p>
+                  <p className="truncate font-mono text-xs text-gray-500" title={rule.upstreams.join(', ')}>{rule.upstreams.join(', ')}</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary shrink-0 justify-center"
+                  aria-label={`Remove domain rule ${rule.domain}`}
+                  onClick={() => setConditionalUpstreams((current) => current.filter((item) => item.domain !== rule.domain))}
+                >
+                  <Trash2 size={14} /> Remove
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

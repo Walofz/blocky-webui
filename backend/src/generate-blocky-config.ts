@@ -30,6 +30,7 @@ interface CustomConfig {
   upstreamStrategy?: 'parallel_best' | 'random' | 'strict'
   clientDoHResolvers?: Array<{ upstream: string; alias: string }>
   upstreamRoutes?: Array<{ client: string; upstream?: string; upstreams?: string[] }>
+  conditionalUpstreams?: Array<{ domain: string; upstreams: string[] }>
   bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
   statisticsEnabled?: boolean
   dnsRecords: Array<
@@ -50,6 +51,10 @@ interface BlockyConfig {
   customDNS?: {
     mapping?: Record<string, string>
     rewrite?: Record<string, string>
+  }
+  conditional?: {
+    fallbackUpstream?: boolean
+    mapping?: Record<string, string>
   }
   upstreams?: {
     groups?: Record<string, string[]>
@@ -210,6 +215,12 @@ function main() {
     }
   }
 
+  // ─── Build conditional.mapping (domain → resolvers, comma-separated) ──────
+  const conditionalMapping: Record<string, string> = {}
+  for (const rule of custom.conditionalUpstreams ?? []) {
+    conditionalMapping[rule.domain] = rule.upstreams.join(',')
+  }
+
   // ─── Merge into base config ───────────────────────────────────────────────
   const generated: BlockyConfig = {
     ...base,
@@ -225,6 +236,14 @@ function main() {
       ...(Object.keys(mapping).length > 0 ? { mapping } : {}),
       ...(Object.keys(rewrite).length > 0 ? { rewrite } : {}),
     },
+    ...(Object.keys(conditionalMapping).length > 0
+      ? {
+          conditional: {
+            ...(base.conditional ?? {}),
+            mapping: { ...(base.conditional?.mapping ?? {}), ...conditionalMapping },
+          },
+        }
+      : {}),
     ...(Boolean(custom.upstreams?.length || custom.upstreamRoutes?.length)
       ? {
           upstreams: {

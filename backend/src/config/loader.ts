@@ -18,6 +18,7 @@ const defaultConfig: CustomConfig = {
   upstreams: [],
   clientDoHResolvers: [],
   upstreamRoutes: [],
+  conditionalUpstreams: [],
   upstreamAliases: {},
   bootstrapDns: DEFAULT_BOOTSTRAP_DNS.map((entry) => ({ ...entry })),
   listUpdateSchedule: { enabled: false, cronExpression: '0 3 * * *' },

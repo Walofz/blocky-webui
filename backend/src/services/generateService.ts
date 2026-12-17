@@ -16,6 +16,10 @@ interface BlockyConfig {
     mapping?: Record<string, string>
     rewrite?: Record<string, string>
   }
+  conditional?: {
+    fallbackUpstream?: boolean
+    mapping?: Record<string, string>
+  }
   upstreams?: {
     groups?: Record<string, string[]>
   }
@@ -137,6 +141,12 @@ export function generateBlockyConfig(custom: CustomConfig, configDir: string): s
     }
   }
 
+  // conditional.mapping — domain (and its subdomains) → resolvers, comma-separated as Blocky expects
+  const conditionalMapping: Record<string, string> = {}
+  for (const rule of custom.conditionalUpstreams) {
+    conditionalMapping[rule.domain] = rule.upstreams.join(',')
+  }
+
   const generated: BlockyConfig = {
     ...base,
     blocking: {
@@ -151,6 +161,14 @@ export function generateBlockyConfig(custom: CustomConfig, configDir: string): s
       ...(Object.keys(mapping).length > 0 ? { mapping } : {}),
       ...(Object.keys(rewrite).length > 0 ? { rewrite } : {}),
     },
+    ...(Object.keys(conditionalMapping).length > 0
+      ? {
+          conditional: {
+            ...(base.conditional ?? {}),
+            mapping: { ...(base.conditional?.mapping ?? {}), ...conditionalMapping },
+          },
+        }
+      : {}),
     ...(custom.upstreams.length > 0 || custom.upstreamRoutes.length > 0
       ? {
           upstreams: {

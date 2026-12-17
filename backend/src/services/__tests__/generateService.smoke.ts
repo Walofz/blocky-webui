@@ -4,7 +4,7 @@ import os from 'os'
 import path from 'path'
 import yaml from 'js-yaml'
 import { generateBlockyConfig } from '../generateService'
-import { BootstrapDnsSchema, CustomConfig, CustomConfigSchema, ListUpdateScheduleSchema, UpstreamSchema } from '../../config/schema'
+import { BootstrapDnsSchema, ConditionalUpstreamsSchema, CustomConfig, CustomConfigSchema, ListUpdateScheduleSchema, UpstreamSchema, validateCustomConfig } from '../../config/schema'
 
 function main() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'blocky-generate-'))
@@ -19,6 +19,16 @@ function main() {
     { upstream: '8.8.8.8' },
   ])
   assert.deepStrictEqual(CustomConfigSchema.parse({ bootstrapDns: [] }).bootstrapDns, [])
+  assert.deepStrictEqual(CustomConfigSchema.parse({}).conditionalUpstreams, [])
+  assert.deepStrictEqual(ConditionalUpstreamsSchema.parse([
+    { domain: '*.Fritz.Box.', upstreams: ['192.168.178.1', '192.168.178.1', 'tcp-tls:dns.example:853'] },
+    { domain: 'lan', upstreams: ['https://dns.example/dns-query'] },
+  ]), [
+    { domain: 'fritz.box', upstreams: ['192.168.178.1', 'tcp-tls:dns.example:853'] },
+    { domain: 'lan', upstreams: ['https://dns.example/dns-query'] },
+  ], 'conditional domains should be normalized and upstreams de-duplicated')
+  assert.throws(() => ConditionalUpstreamsSchema.parse([{ domain: 'bad domain', upstreams: ['1.1.1.1'] }]))
+  assert.throws(() => ConditionalUpstreamsSchema.parse([{ domain: 'fritz.box', upstreams: [] }]))
   assert.throws(() => BootstrapDnsSchema.parse([{ upstream: 'https://dns.google/dns-query' }]))
   assert.deepStrictEqual(ListUpdateScheduleSchema.parse(undefined), {
     enabled: false,
@@ -64,6 +74,10 @@ function main() {
       { client: '192.168.0.5', upstreams: ['tcp-tls:1.1.1.1:853', 'https://dns.google/dns-query'] },
       { client: '192.168.0.10', upstreams: ['https://doh-only.example/dns-query'] },
     ],
+    conditionalUpstreams: [
+      { domain: 'fritz.box', upstreams: ['192.168.178.1'] },
+      { domain: '168.192.in-addr.arpa', upstreams: ['192.168.178.1', 'tcp-tls:dns.example:853'] },
+    ],
     upstreamAliases: {},
     upstreamStrategy: 'strict',
     statisticsEnabled: false,
@@ -85,6 +99,7 @@ function main() {
       clientGroupsBlock?: Record<string, string[]>
     }
     upstreams?: { strategy?: string; groups?: Record<string, string[]> }
+    conditional?: { mapping?: Record<string, string> }
     bootstrapDns?: Array<{ upstream?: string; ips?: string[]; resolvFile?: string }>
     statistics?: { enable?: boolean }
   }
@@ -100,8 +115,22 @@ function main() {
   assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.5'], ['tcp-tls:1.1.1.1:853', 'https://dns.google/dns-query'])
   assert.deepStrictEqual(generated.upstreams?.groups?.['192.168.0.10'], ['https://doh-only.example/dns-query'])
   assert(!generated.upstreams?.groups?.['https://unused.example/dns-query'], 'unused routing DoH must not create an upstream group')
+  assert.deepStrictEqual(generated.conditional?.mapping, {
+    'fritz.box': '192.168.178.1',
+    '168.192.in-addr.arpa': '192.168.178.1,tcp-tls:dns.example:853',
+  }, 'conditional domain rules should be written as comma-separated Blocky mapping values')
   assert.deepStrictEqual(generated.bootstrapDns, custom.bootstrapDns)
   assert.strictEqual(generated.statistics?.enable, false, 'custom statistics toggle should override static config')
+
+  const duplicateErrors = validateCustomConfig({
+    ...custom,
+    conditionalUpstreams: [
+      { domain: 'fritz.box', upstreams: ['192.168.178.1'] },
+      { domain: 'fritz.box', upstreams: ['192.168.178.2'] },
+    ],
+  })
+  assert(duplicateErrors.some((error) => error.includes('Duplicate conditional domain rule: "fritz.box"')), 'duplicate conditional domains should be rejected')
+  assert(!validateCustomConfig(custom).some((error) => error.includes('conditional')), 'valid conditional rules should pass cross-field validation')
 
   const inheritedPath = generateBlockyConfig({ ...custom, statisticsEnabled: undefined }, tempDir)
   const inherited = yaml.load(fs.readFileSync(inheritedPath, 'utf8').replace(/^#.*\n/gm, '')) as {
