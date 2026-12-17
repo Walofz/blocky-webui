@@ -132,7 +132,11 @@ describe('Logs history pagination', () => {
     fireEvent.click(screen.getByRole('button', { name: 'History' }))
 
     const profile = await screen.findByText('ads-strict')
-    expect(profile).toHaveAttribute('title', 'Blocked by Ads Profile: ads-strict')
+    const cells = profile.closest('tr')!.querySelectorAll('td')
+    // Column 3 (0-based) is Upstream; the Ads Profile must not appear under the BLOCKED badge in Status.
+    expect(cells[3]).toContainElement(profile)
+    expect(cells[3]).toHaveAttribute('title', 'Blocked by Ads Profile: ads-strict')
+    expect(cells[5]).not.toContainElement(profile)
   })
 
   it('shows 200 rows per page and navigates to the next page', async () => {
