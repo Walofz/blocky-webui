@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { Wifi, WifiOff, Eraser, ShieldCheck, ShieldOff } from 'lucide-react'
 import clsx from 'clsx'
 import { useLogStream } from '../hooks/useLogStream'
-import { adsProfilesApi, dnsApi, logsApi, AdsProfile, LogEntry, UpstreamAliases } from '../api/client'
-import { resolveUpstreamAlias } from '../utils/upstreamAlias'
+import { adsProfilesApi, dnsApi, logsApi, AdsProfile, ConditionalUpstream, LogEntry, UpstreamAliases } from '../api/client'
+import { findConditionalRule, resolveUpstreamAlias } from '../utils/upstreamAlias'
 
 interface Filters {
   domain: string
@@ -30,6 +30,21 @@ export function formatUpstreamLabel(upstream: string, aliases: UpstreamAliases):
   return upstream
 }
 
+// Blocky logs conditional answers only as "CONDITIONAL", so their resolver comes from the matching domain rule.
+function upstreamDisplay(log: LogEntry, aliases: UpstreamAliases, rules: ConditionalUpstream[]): { label: string | null; title?: string } {
+  if (log.upstream) return { label: formatUpstreamLabel(log.upstream, aliases), title: log.upstream }
+  if (log.status === 'CONDITIONAL') {
+    const rule = findConditionalRule(log.domain, rules)
+    if (rule) {
+      return {
+        label: rule.upstreams.map((upstream) => formatUpstreamLabel(upstream, aliases)).join(', '),
+        title: `Conditional rule ${rule.domain}: ${rule.upstreams.join(', ')}`,
+      }
+    }
+  }
+  return { label: null }
+}
+
 export default function Logs() {
   const [filters, setFilters] = useState<Filters>({ domain: '', clientIP: '', status: '', recordType: '' })
   const [liveMode, setLiveMode] = useState(true)
@@ -38,6 +53,7 @@ export default function Logs() {
   const [historyPage, setHistoryPage] = useState(0)
   const [loadingStatic, setLoadingStatic] = useState(false)
   const [upstreamAliases, setUpstreamAliases] = useState<UpstreamAliases>({})
+  const [conditionalRules, setConditionalRules] = useState<ConditionalUpstream[]>([])
   const [clearingLogs, setClearingLogs] = useState(false)
   const [profiles, setProfiles] = useState<AdsProfile[]>([])
   const [allowlistProfile, setAllowlistProfile] = useState('')
@@ -75,6 +91,7 @@ export default function Logs() {
         ...config.upstreamAliases,
         ...Object.fromEntries(config.clientDoHResolvers.map(({ upstream, alias }) => [upstream, alias])),
       })
+      setConditionalRules(config.conditionalUpstreams ?? [])
     }).catch(() => undefined)
   }, [])
 
@@ -259,7 +276,9 @@ export default function Logs() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {displayLogs.map((log) => (
+              {displayLogs.map((log) => {
+                const upstream = upstreamDisplay(log, upstreamAliases, conditionalRules)
+                return (
                 <tr
                   key={log.id}
                   className={clsx(
@@ -276,8 +295,8 @@ export default function Logs() {
                   <td className="overflow-hidden bg-sky-50/30 px-3 py-1.5 font-mono font-semibold text-gray-900 dark:bg-sky-950/10 dark:text-gray-100">
                     <span className="block truncate" title={log.domain}>{log.domain}</span>
                   </td>
-                  <td className="px-3 py-1.5 font-mono text-gray-500" title={log.upstream}>
-                    <span className="block max-w-32 truncate">{log.upstream ? formatUpstreamLabel(log.upstream, upstreamAliases) : '—'}</span>
+                  <td className="px-3 py-1.5 font-mono text-gray-500" title={upstream.title}>
+                    <span className="block max-w-32 truncate">{upstream.label ?? '—'}</span>
                   </td>
                   <td className="overflow-hidden bg-sky-50/30 px-3 py-1.5 font-mono font-medium text-gray-700 dark:bg-sky-950/10 dark:text-gray-200">
                     <span className="block truncate" title={log.resolvedIP}>{log.resolvedIP ?? '—'}</span>
@@ -322,7 +341,8 @@ export default function Logs() {
                     )}
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         )}

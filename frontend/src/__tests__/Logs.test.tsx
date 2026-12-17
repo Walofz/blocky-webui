@@ -85,6 +85,31 @@ describe('Logs history pagination', () => {
     expect(screen.getByTestId('log-table-scroll')).toHaveClass('h-[832px]', 'overflow-auto')
   })
 
+  it('shows the resolver of the matching domain rule for a CONDITIONAL answer', async () => {
+    vi.mocked(logsApi.getUpstreamConfig).mockResolvedValueOnce({
+      upstreams: ['https://cloudflare-dns.com/dns-query'],
+      clientDoHResolvers: [{ upstream: 'tcp-tls:dns.google:853', alias: 'googleDNS' }],
+      upstreamRoutes: [],
+      conditionalUpstreams: [{ domain: 'googleapis.com', upstreams: ['tcp-tls:dns.google:853'] }],
+      upstreamAliases: {},
+      bootstrapDns: [],
+    })
+    vi.mocked(logsApi.list).mockResolvedValue([{
+      id: 'conditional-1',
+      timestamp: new Date().toISOString(),
+      clientIP: '192.168.1.10',
+      domain: 'www.googleapis.com',
+      status: 'CONDITIONAL',
+      recordType: 'A',
+      action: 'allow' as const,
+    }])
+    render(<Logs />)
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+
+    const alias = await screen.findByText('googleDNS')
+    expect(alias.closest('td')).toHaveAttribute('title', 'Conditional rule googleapis.com: tcp-tls:dns.google:853')
+  })
+
   it('shows the routing-only DoH alias instead of a long upstream URL', async () => {
     render(<Logs />)
 
