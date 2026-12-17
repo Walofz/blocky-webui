@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, RefreshCw, FileSpreadsheet, FileJson2, FileText, Eye, X, Printer } from 'lucide-react'
 import { jsPDF } from 'jspdf'
-import { dashboardApi, DashboardData, LogEntry, logsApi, UpstreamAliases } from '../api/client'
-import { resolveUpstreamAlias } from '../utils/upstreamAlias'
+import { ConditionalUpstream, dashboardApi, DashboardData, LogEntry, logsApi, UpstreamAliases } from '../api/client'
+import { findConditionalRule, resolveUpstreamAlias } from '../utils/upstreamAlias'
 
 interface ReportPayload {
   generatedAt: string
@@ -41,6 +41,7 @@ export default function Reports() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [upstreamAliases, setUpstreamAliases] = useState<UpstreamAliases>({})
+  const [conditionalRules, setConditionalRules] = useState<ConditionalUpstream[]>([])
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null)
   const previewFrameRef = useRef<HTMLIFrameElement>(null)
   const loadRequestId = useRef(0)
@@ -103,6 +104,7 @@ export default function Reports() {
         ...config.upstreamAliases,
         ...Object.fromEntries(config.clientDoHResolvers.map(({ upstream, alias }) => [upstream, alias])),
       })
+      setConditionalRules(config.conditionalUpstreams ?? [])
     }).catch(() => undefined)
   }, [])
 
@@ -185,8 +187,8 @@ export default function Reports() {
   }, [filteredLogs])
 
   const upstreamUsage = useMemo(
-    () => buildUpstreamUsage(filteredLogs, upstreamAliases),
-    [filteredLogs, upstreamAliases]
+    () => buildUpstreamUsage(filteredLogs, upstreamAliases, conditionalRules),
+    [filteredLogs, upstreamAliases, conditionalRules]
   )
 
   const reportPayload = useMemo<ReportPayload | null>(() => {
@@ -887,12 +889,26 @@ function fitText(doc: jsPDF, text: string, maxWidth: number): string {
 export function buildUpstreamUsage(
   logs: LogEntry[],
   aliases: UpstreamAliases = {},
+  conditionalRules: ConditionalUpstream[] = [],
 ): { total: number; rows: Array<{ upstream: string; label: string; count: number; percent: number }> } {
   const counts = new Map<string, number>()
+  const addCount = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1)
+
   for (const entry of logs) {
     const upstream = entry.upstream?.trim()
-    if (!upstream) continue
-    counts.set(upstream, (counts.get(upstream) ?? 0) + 1)
+    if (upstream) {
+      addCount(upstream)
+      continue
+    }
+
+    // Blocky logs conditional answers without a resolver, so match the domain
+    // to its conditional rule and attribute the query to that rule's upstreams.
+    if (entry.status !== 'CONDITIONAL') continue
+    const rule = findConditionalRule(entry.domain, conditionalRules)
+    if (!rule) continue
+    const ruleUpstreams = rule.upstreams.map((value) => value.trim()).filter(Boolean)
+    if (ruleUpstreams.length === 0) continue
+    addCount(ruleUpstreams.join(', '))
   }
 
   const total = [...counts.values()].reduce((sum, value) => sum + value, 0)
@@ -900,7 +916,10 @@ export function buildUpstreamUsage(
     .sort((a, b) => b[1] - a[1])
     .map(([upstream, count]) => ({
       upstream,
-      label: resolveUpstreamAlias(upstream, aliases) || upstream,
+      label: upstream
+        .split(', ')
+        .map((value) => resolveUpstreamAlias(value, aliases) || value)
+        .join(', '),
       count,
       percent: total === 0 ? 0 : (count / total) * 100,
     }))
@@ -1053,7 +1072,7 @@ function getUiLabels(language: PdfLanguage) {
       topAllowedDomains: 'โดเมนที่อนุญาตสูงสุด',
       topClients: 'ไคลเอนต์สูงสุด',
       upstreamUsage: 'การใช้งาน Upstream',
-      upstreamUsageHelp: 'สัดส่วนของคำขอที่ส่งไปแต่ละ upstream (ไม่นับคำขอที่ไม่มีการส่งออก เช่น ถูกบล็อกหรือตอบจากแคช)',
+      upstreamUsageHelp: 'สัดส่วนของคำขอที่ส่งไปแต่ละ upstream (รวมคำขอ CONDITIONAL ตามกฎ Domain routing; ไม่นับคำขอที่ถูกบล็อกหรือตอบจากแคช)',
       upstreamQueries: 'คำขอที่ส่งผ่าน upstream',
       noDataYet: 'ยังไม่มีข้อมูล',
       pdfPreview: 'พรีวิว PDF',
@@ -1109,7 +1128,7 @@ function getUiLabels(language: PdfLanguage) {
     topAllowedDomains: 'Top Allowed Domains',
     topClients: 'Top Clients',
     upstreamUsage: 'Upstream Usage',
-    upstreamUsageHelp: 'Share of queries sent to each upstream. Queries without an upstream (blocked or cached) are excluded.',
+    upstreamUsageHelp: 'Share of queries sent to each upstream, including CONDITIONAL queries matched to domain routing rules. Queries without an upstream (blocked or cached) are excluded.',
     upstreamQueries: 'Queries sent upstream',
     noDataYet: 'No data yet',
     pdfPreview: 'PDF Preview',

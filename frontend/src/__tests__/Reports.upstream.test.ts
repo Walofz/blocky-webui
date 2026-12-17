@@ -45,4 +45,51 @@ describe('buildUpstreamUsage', () => {
       { upstream: 'tcp-tls:dns.google', label: 'ggDNS (DoT)', count: 2, percent: 100 },
     ])
   })
+
+  it('counts CONDITIONAL queries using the matching domain rule and alias', () => {
+    const conditionalLog: LogEntry = {
+      ...entry(undefined),
+      domain: 'www.googleapis.com',
+      status: 'CONDITIONAL',
+    }
+    const usage = buildUpstreamUsage(
+      [conditionalLog, entry('1.1.1.1')],
+      { 'tcp-tls:dns.google:853': 'googleDNS' },
+      [{ domain: 'googleapis.com', upstreams: ['tcp-tls:dns.google:853'] }],
+    )
+
+    expect(usage.total).toBe(2)
+    expect(usage.rows).toEqual([
+      { upstream: 'tcp-tls:dns.google:853', label: 'googleDNS', count: 1, percent: 50 },
+      { upstream: '1.1.1.1', label: '1.1.1.1', count: 1, percent: 50 },
+    ])
+  })
+
+  it('counts a multi-upstream conditional rule once with joined labels', () => {
+    const conditionalLog: LogEntry = {
+      ...entry(undefined),
+      domain: 'nas.fritz.box',
+      status: 'CONDITIONAL',
+    }
+    const usage = buildUpstreamUsage(
+      [conditionalLog],
+      { '10.0.0.1': 'Router', '1.1.1.1': 'Cloudflare' },
+      [{ domain: 'fritz.box', upstreams: ['10.0.0.1', '1.1.1.1'] }],
+    )
+
+    expect(usage.total).toBe(1)
+    expect(usage.rows).toEqual([
+      { upstream: '10.0.0.1, 1.1.1.1', label: 'Router, Cloudflare', count: 1, percent: 100 },
+    ])
+  })
+
+  it('ignores CONDITIONAL queries without a matching rule', () => {
+    const conditionalLog: LogEntry = {
+      ...entry(undefined),
+      domain: 'unknown.example',
+      status: 'CONDITIONAL',
+    }
+
+    expect(buildUpstreamUsage([conditionalLog], {}, [])).toEqual({ total: 0, rows: [] })
+  })
 })
