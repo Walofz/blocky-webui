@@ -31,8 +31,12 @@ export function formatUpstreamLabel(upstream: string, aliases: UpstreamAliases):
 }
 
 // Blocky logs conditional answers only as "CONDITIONAL", so their resolver comes from the matching domain rule.
-function upstreamDisplay(log: LogEntry, aliases: UpstreamAliases, rules: ConditionalUpstream[]): { label: string | null; title?: string } {
+// Blocked queries have no upstream; the Upstream column shows the Ads Profile that blocked them instead.
+function upstreamDisplay(log: LogEntry, aliases: UpstreamAliases, rules: ConditionalUpstream[]): { label: string | null; title?: string; blocked?: boolean } {
   if (log.upstream) return { label: formatUpstreamLabel(log.upstream, aliases), title: log.upstream }
+  if (log.status === 'BLOCKED' && log.adsProfile) {
+    return { label: log.adsProfile, title: `Blocked by Ads Profile: ${log.adsProfile}`, blocked: true }
+  }
   if (log.status === 'CONDITIONAL') {
     const rule = findConditionalRule(log.domain, rules)
     if (rule) {
@@ -296,23 +300,18 @@ export default function Logs() {
                     <span className="block truncate" title={log.domain}>{log.domain}</span>
                   </td>
                   <td className="px-3 py-1.5 font-mono text-gray-500" title={upstream.title}>
-                    <span className="block max-w-32 truncate">{upstream.label ?? '—'}</span>
+                    <span className={clsx('block max-w-32 truncate', upstream.blocked && 'text-red-700 dark:text-red-300')}>
+                      {upstream.label ?? '—'}
+                    </span>
                   </td>
                   <td className="overflow-hidden bg-sky-50/30 px-3 py-1.5 font-mono font-medium text-gray-700 dark:bg-sky-950/10 dark:text-gray-200">
                     <span className="block truncate" title={log.resolvedIP}>{log.resolvedIP ?? '—'}</span>
                   </td>
                   <td className="px-3 py-1.5">
                     {log.status === 'BLOCKED' ? (
-                      <div className="flex flex-col items-start gap-0.5">
-                        <span className="badge-red flex items-center gap-1">
-                          <ShieldOff size={10} /> BLOCKED
-                        </span>
-                        {log.adsProfile && (
-                          <span className="block max-w-full truncate text-[10px] text-red-700 dark:text-red-300" title={`Blocked by Ads Profile: ${log.adsProfile}`}>
-                            {log.adsProfile}
-                          </span>
-                        )}
-                      </div>
+                      <span className="badge-red flex items-center gap-1">
+                        <ShieldOff size={10} /> BLOCKED
+                      </span>
                     ) : log.status === 'RESOLVED' ? (
                       <span className="badge-green flex items-center gap-1">
                         <ShieldCheck size={10} /> RESOLVED
