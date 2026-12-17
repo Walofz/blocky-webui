@@ -35,7 +35,10 @@ export function formatUpstreamLabel(upstream: string, aliases: UpstreamAliases):
 function upstreamDisplay(log: LogEntry, aliases: UpstreamAliases, rules: ConditionalUpstream[]): { label: string | null; title?: string; blocked?: boolean } {
   if (log.upstream) return { label: formatUpstreamLabel(log.upstream, aliases), title: log.upstream }
   if (log.status === 'BLOCKED' && log.adsProfile) {
-    return { label: log.adsProfile, title: `Blocked by Ads Profile: ${log.adsProfile}`, blocked: true }
+    // Stored value can carry extra detail after the profile name ("ads-basic: metrics.example.com");
+    // show only the name and keep the full value in the tooltip.
+    const name = log.adsProfile.split(':')[0].trim() || log.adsProfile
+    return { label: name, title: `Blocked by Ads Profile: ${log.adsProfile}`, blocked: true }
   }
   if (log.status === 'CONDITIONAL') {
     const rule = findConditionalRule(log.domain, rules)

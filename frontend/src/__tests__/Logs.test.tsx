@@ -139,6 +139,26 @@ describe('Logs history pagination', () => {
     expect(cells[5]).not.toContainElement(profile)
   })
 
+  it('shows only the Ads Profile name in Upstream and keeps the full detail in the tooltip', async () => {
+    vi.mocked(logsApi.list).mockResolvedValue([{
+      id: 'blocked-detail-1',
+      timestamp: new Date().toISOString(),
+      clientIP: '192.168.1.10',
+      domain: 'metrics.example.test',
+      status: 'BLOCKED',
+      recordType: 'A',
+      action: 'block' as const,
+      adsProfile: 'ads-basic: metrics.example.test',
+    }])
+    render(<Logs />)
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+
+    const name = await screen.findByText('ads-basic')
+    const cell = name.closest('td')!
+    expect(cell).toHaveAttribute('title', 'Blocked by Ads Profile: ads-basic: metrics.example.test')
+    expect(screen.queryByText('ads-basic: metrics.example.test')).not.toBeInTheDocument()
+  })
+
   it('shows 200 rows per page and navigates to the next page', async () => {
     render(<Logs />)
     fireEvent.click(screen.getByRole('button', { name: 'History' }))
