@@ -49,3 +49,19 @@ export function resolveUpstreamAlias(upstream: string, aliases: UpstreamAliases)
 
   return undefined
 }
+
+/**
+ * Blocky logs a query answered by a conditional rule only as the reason "CONDITIONAL",
+ * without the resolver. The rule that applies is the most specific one whose domain
+ * equals the query name or is a parent of it (e.g. "fritz.box" covers "nas.fritz.box").
+ */
+export function findConditionalRule<T extends { domain: string }>(domain: string, rules: T[]): T | undefined {
+  const name = domain.trim().toLowerCase().replace(/\.$/, '')
+  let best: T | undefined
+  for (const rule of rules) {
+    const ruleDomain = rule.domain.toLowerCase()
+    if (name !== ruleDomain && !name.endsWith(`.${ruleDomain}`)) continue
+    if (!best || ruleDomain.length > best.domain.length) best = rule
+  }
+  return best
+}
