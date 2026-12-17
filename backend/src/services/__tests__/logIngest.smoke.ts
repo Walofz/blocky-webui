@@ -39,6 +39,7 @@ async function main() {
   assert.strictEqual(blocked!.responseTime, 3)
   assert.strictEqual(blocked!.upstream, undefined)
   assert.strictEqual(blocked!.resolvedIP, '0.0.0.0')
+  assert.strictEqual(blocked!.adsProfile, 'ads-basic', 'blocked line should record the Ads Profile that blocked it')
 
   const allowed = parseBlockyCsvLine(
     ['2026-07-29 13:00:02', '10.0.0.5', 'laptop', '25', 'RESOLVED (upstream 8.8.8.8)', 'AAAA (github.com.)', '2606::1', 'NOERROR'].join('\t'),
@@ -49,6 +50,7 @@ async function main() {
   assert.strictEqual(allowed!.action, 'allow')
   assert.strictEqual(allowed!.domain, 'github.com')
   assert.strictEqual(allowed!.upstream, '8.8.8.8')
+  assert.strictEqual(allowed!.adsProfile, undefined, 'allowed queries have no Ads Profile')
   assert.strictEqual(allowed!.resolvedIP, '2606::1')
 
   const dohUpstream = parseBlockyCsvLine(

@@ -15,6 +15,7 @@ type LogRow = {
   record_type: string | null
   action: 'allow' | 'block'
   response_time: number | null
+  ads_profile: string | null
 }
 
 type DashboardAggregateRow = {
@@ -88,13 +89,20 @@ export async function initLogStore(): Promise<void> {
       status TEXT NOT NULL,
       record_type TEXT,
       action TEXT NOT NULL,
-      response_time INTEGER
+      response_time INTEGER,
+      ads_profile TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON logs(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_logs_domain ON logs(domain);
     CREATE INDEX IF NOT EXISTS idx_logs_client_ip ON logs(client_ip);
     CREATE INDEX IF NOT EXISTS idx_logs_action ON logs(action);
   `)
+
+  // Databases created before ads_profile existed: CREATE TABLE IF NOT EXISTS does not add new columns
+  const columns = await db.all<{ name: string }[]>('PRAGMA table_info(logs)')
+  if (!columns.some((column) => column.name === 'ads_profile')) {
+    await db.exec('ALTER TABLE logs ADD COLUMN ads_profile TEXT')
+  }
 
   await pruneExpiredLogs()
   const retentionTimer = setInterval(() => {
@@ -242,8 +250,8 @@ export function persistLog(entry: LogEntry): void {
       `
         INSERT INTO logs (
           log_id, timestamp, client_ip, domain,
-          upstream, resolved_ip, status, record_type, action, response_time
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          upstream, resolved_ip, status, record_type, action, response_time, ads_profile
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       entry.id,
       entry.timestamp,
@@ -254,7 +262,8 @@ export function persistLog(entry: LogEntry): void {
       entry.status,
       entry.recordType ?? null,
       entry.action,
-      entry.responseTime ?? null
+      entry.responseTime ?? null,
+      entry.adsProfile ?? null
       )
     })
     .catch((err) => {
@@ -312,7 +321,7 @@ export async function queryPersistedLogs(opts: {
   const limit = Math.max(1, Math.min(opts.limit ?? 200, 5000))
   const offset = Math.max(0, Math.trunc(opts.offset ?? 0))
   const sql = `
-    SELECT log_id, timestamp, client_ip, domain, upstream, resolved_ip, status, record_type, action, response_time
+    SELECT log_id, timestamp, client_ip, domain, upstream, resolved_ip, status, record_type, action, response_time, ads_profile
     FROM logs
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY id DESC
@@ -332,6 +341,7 @@ export async function queryPersistedLogs(opts: {
     recordType: row.record_type ?? undefined,
     action: row.action,
     responseTime: row.response_time ?? undefined,
+    adsProfile: row.ads_profile ?? undefined,
   }))
 }
 

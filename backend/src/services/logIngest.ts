@@ -111,6 +111,14 @@ function extractUpstream(reason: string): string | undefined {
   return undefined
 }
 
+// "BLOCKED (ads-basic)" → "ads-basic". Blocky names the denylist group after the Ads Profile.
+function extractAdsProfile(reason: string): string | undefined {
+  if (extractStatus(reason) !== 'BLOCKED') return undefined
+
+  const value = reason.trim().match(/^BLOCKED\s*\(([^()]+)\)/i)?.[1]?.trim()
+  return value || undefined
+}
+
 function extractTypeToken(value: string): string | undefined {
   const token = value.trim().match(/^([A-Z0-9]+)\s*\(/i)?.[1]
   return token ? token.toUpperCase() : undefined
@@ -185,6 +193,7 @@ export function parseBlockyCsvLine(line: string): Omit<LogEntry, 'id'> | null {
     status,
     recordType,
     action: blocked ? 'block' : 'allow',
+    adsProfile: extractAdsProfile(reason),
     responseTime: durationMs ? parseInt(durationMs, 10) || 0 : undefined,
   }
 }

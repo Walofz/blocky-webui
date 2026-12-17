@@ -14,6 +14,8 @@ export interface LogEntry {
   recordType?: string
   action: 'allow' | 'block'
   responseTime?: number
+  // Ads Profile (Blocky denylist group) that blocked the query; set only when action is 'block'
+  adsProfile?: string
 }
 
 // Keep a small recent buffer; historical logs are stored in SQLite.
