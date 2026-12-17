@@ -5,7 +5,7 @@ import tls from 'tls'
 import path from 'path'
 import { Resolver } from 'dns/promises'
 import { loadCustomConfig, saveCustomConfig } from '../config/loader'
-import { BootstrapDnsSchema, ClientDoHResolversSchema, UpstreamAliasesSchema, UpstreamRoutesSchema, UpstreamSchema, UpstreamStrategySchema } from '../config/schema'
+import { BootstrapDnsSchema, ClientDoHResolversSchema, ConditionalUpstreamsSchema, UpstreamAliasesSchema, UpstreamRoutesSchema, UpstreamSchema, UpstreamStrategySchema } from '../config/schema'
 import { getRecentLogs, streamLogsSSE, clearLogs } from '../services/logService'
 import { queryPersistedLogs, clearPersistedLogs } from '../services/logStore'
 import { triggerBlockyReload } from '../services/blockyService'
@@ -167,6 +167,7 @@ router.get('/upstreams', (_req: Request, res: Response) => {
     upstreamStrategy: config.upstreamStrategy,
     clientDoHResolvers: config.clientDoHResolvers ?? [],
     upstreamRoutes: config.upstreamRoutes ?? [],
+    conditionalUpstreams: config.conditionalUpstreams ?? [],
     upstreamAliases: config.upstreamAliases ?? {},
     bootstrapDns: config.bootstrapDns ?? [],
   })
@@ -195,6 +196,9 @@ router.put('/upstreams', async (req: Request, res: Response, next: NextFunction)
     const upstreamRoutes = req.body?.upstreamRoutes === undefined
       ? config.upstreamRoutes
       : UpstreamRoutesSchema.parse(req.body.upstreamRoutes)
+    const conditionalUpstreams = req.body?.conditionalUpstreams === undefined
+      ? config.conditionalUpstreams
+      : ConditionalUpstreamsSchema.parse(req.body.conditionalUpstreams)
     const clientDoHResolvers = req.body?.clientDoHResolvers === undefined
       ? config.clientDoHResolvers
       : ClientDoHResolversSchema.parse(req.body.clientDoHResolvers)
@@ -207,13 +211,14 @@ router.put('/upstreams', async (req: Request, res: Response, next: NextFunction)
     config.upstreamStrategy = upstreamStrategy
     config.clientDoHResolvers = clientDoHResolvers
     config.upstreamRoutes = upstreamRoutes
+    config.conditionalUpstreams = conditionalUpstreams
     config.upstreamAliases = Object.fromEntries(
       Object.entries(upstreamAliases).filter(([upstream]) => upstreams.includes(upstream)),
     )
     config.bootstrapDns = bootstrapDns
     saveCustomConfig(config)
     const reload = await triggerBlockyReload()
-    res.json({ upstreams, upstreamStrategy, clientDoHResolvers, upstreamRoutes, upstreamAliases: config.upstreamAliases, bootstrapDns, reload })
+    res.json({ upstreams, upstreamStrategy, clientDoHResolvers, upstreamRoutes, conditionalUpstreams, upstreamAliases: config.upstreamAliases, bootstrapDns, reload })
   } catch (err) {
     next(err)
   }

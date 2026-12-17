@@ -118,6 +118,32 @@ export const ClientDoHResolverSchema = z.object({
 export const ClientDoHResolversSchema = z.array(ClientDoHResolverSchema).max(32, 'At most 32 routing-only resolvers are allowed')
 export type ClientDoHResolver = z.infer<typeof ClientDoHResolverSchema>
 
+// ─── Conditional domain upstreams ─────────────────────────────────────────────
+// Maps to Blocky's conditional.mapping: queries for the domain and its subdomains
+// go to these resolvers. Accepts a domain (fritz.box) or a bare TLD/suffix (lan).
+
+const conditionalDomainRegex = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/
+
+export function normalizeConditionalDomain(value: string): string {
+  return value.trim().toLowerCase().replace(/^\*\./, '').replace(/\.$/, '')
+}
+
+export const ConditionalUpstreamSchema = z.object({
+  domain: z
+    .string()
+    .transform(normalizeConditionalDomain)
+    .refine((value) => conditionalDomainRegex.test(value), 'Domain must be a valid domain name or TLD, e.g. fritz.box or lan'),
+  upstreams: z
+    .array(UpstreamEntrySchema)
+    .min(1, 'Add at least one resolver')
+    .max(5, 'A domain rule can use at most 5 resolvers')
+    .transform((items) => Array.from(new Set(items))),
+})
+export const ConditionalUpstreamsSchema = z
+  .array(ConditionalUpstreamSchema)
+  .max(64, 'At most 64 conditional domain rules are allowed')
+export type ConditionalUpstream = z.infer<typeof ConditionalUpstreamSchema>
+
 export const UpstreamStrategySchema = z.enum(['parallel_best', 'random', 'strict'])
 export type UpstreamStrategy = z.infer<typeof UpstreamStrategySchema>
 
@@ -228,6 +254,7 @@ export const CustomConfigSchema = z.object({
   upstreamStrategy: UpstreamStrategySchema.optional(),
   clientDoHResolvers: ClientDoHResolversSchema.default([]),
   upstreamRoutes: UpstreamRoutesSchema.default([]),
+  conditionalUpstreams: ConditionalUpstreamsSchema.default([]),
   upstreamAliases: UpstreamAliasesSchema.default({}),
   bootstrapDns: BootstrapDnsSchema.default(DEFAULT_BOOTSTRAP_DNS),
   statisticsEnabled: z.boolean().optional(),
@@ -326,6 +353,13 @@ export function validateCustomConfig(config: CustomConfig): string[] {
     if (rec.type === 'CNAME' && !allDomains.has(rec.target) && !rec.target.endsWith('.')) {
       // CNAME target doesn't exist locally — that's fine, it's an external target
     }
+  }
+
+  // Conditional domain rules: one rule per domain
+  const seenConditionalDomains = new Set<string>()
+  for (const rule of config.conditionalUpstreams) {
+    if (seenConditionalDomains.has(rule.domain)) errors.push(`Duplicate conditional domain rule: "${rule.domain}"`)
+    seenConditionalDomains.add(rule.domain)
   }
 
   // Duplicate DNS domains with same type

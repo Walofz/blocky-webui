@@ -159,6 +159,11 @@ export interface UpstreamRoute {
   upstreams: string[]
 }
 
+export interface ConditionalUpstream {
+  domain: string
+  upstreams: string[]
+}
+
 export type UpstreamStrategy = 'parallel_best' | 'random' | 'strict'
 
 export interface ClientDoHResolver {
@@ -306,20 +311,22 @@ export const logsApi = {
     upstreamStrategy?: UpstreamStrategy
     clientDoHResolvers: ClientDoHResolver[]
     upstreamRoutes: UpstreamRoute[]
+    conditionalUpstreams?: ConditionalUpstream[]
     upstreamAliases: UpstreamAliases
     bootstrapDns: BootstrapDnsEntry[]
   }>('/logs/upstreams').then((r) => r.data),
   checkUpstreamHealth: () => api.get<UpstreamHealth[]>('/logs/upstreams/health').then((r) => r.data),
-  saveUpstreams: (upstreams: string[], upstreamAliases: UpstreamAliases, bootstrapDns: BootstrapDnsEntry[], upstreamRoutes: UpstreamRoute[], clientDoHResolvers: ClientDoHResolver[], upstreamStrategy?: UpstreamStrategy) =>
+  saveUpstreams: (upstreams: string[], upstreamAliases: UpstreamAliases, bootstrapDns: BootstrapDnsEntry[], upstreamRoutes: UpstreamRoute[], clientDoHResolvers: ClientDoHResolver[], upstreamStrategy?: UpstreamStrategy, conditionalUpstreams?: ConditionalUpstream[]) =>
     api.put<{
       upstreams: string[]
       upstreamStrategy?: UpstreamStrategy
       clientDoHResolvers: ClientDoHResolver[]
       upstreamRoutes: UpstreamRoute[]
+      conditionalUpstreams?: ConditionalUpstream[]
       upstreamAliases: UpstreamAliases
       bootstrapDns: BootstrapDnsEntry[]
       reload: { ok: boolean; message: string }
-    }>('/logs/upstreams', { upstreams, clientDoHResolvers, upstreamRoutes, upstreamAliases, bootstrapDns, upstreamStrategy }).then((r) => r.data),
+    }>('/logs/upstreams', { upstreams, clientDoHResolvers, upstreamRoutes, conditionalUpstreams, upstreamAliases, bootstrapDns, upstreamStrategy }).then((r) => r.data),
 }
 
 // ─── List Files ───────────────────────────────────────────────────────────────
