@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Activity, Plus, Save, Trash2, X } from 'lucide-react'
 import { BootstrapDnsEntry, ClientDoHResolver, ConditionalUpstream, logsApi, UpstreamAliases, UpstreamHealth, UpstreamRoute, UpstreamStrategy } from '../api/client'
+import { expandClientIdentifiers, MAX_CLIENT_UPSTREAM_RULES } from '../utils/clientIdentifier'
 
 const UPSTREAM_PRESETS = [
   'https://cloudflare-dns.com/dns-query',
@@ -45,8 +46,9 @@ function normalizeConditionalDomain(value: string): string {
 
 function getErrorMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'response' in error) {
-    const response = (error as { response?: { data?: { error?: string; details?: string[] } } }).response
-    return response?.data?.details?.join(', ') ?? response?.data?.error ?? 'Unable to save upstream settings'
+    const response = (error as { response?: { data?: { error?: string; details?: string[]; issues?: string[] } } }).response
+    const responseDetails = response?.data?.details ?? response?.data?.issues
+    return responseDetails?.join(', ') ?? response?.data?.error ?? 'Unable to save upstream settings'
   }
   return 'Unable to save upstream settings'
 }
@@ -154,22 +156,56 @@ export default function UpstreamSettings() {
   }
 
   const addUpstreamRoute = () => {
-    const client = newRouteClient.trim()
-    if (!client || !newRouteUpstream) return
-    const existing = upstreamRoutes.find((route) => route.client === client)
-    if (existing?.upstreams.includes(newRouteUpstream)) {
-      setError(`Resolver is already assigned to ${client}`)
+    const input = newRouteClient.trim()
+    if (!input || !newRouteUpstream) return
+
+    let clients: string[]
+    try {
+      clients = expandClientIdentifiers(input)
+    } catch (parseError) {
+      setError(parseError instanceof Error ? parseError.message : 'Invalid client identifier')
       return
     }
-    if (existing && existing.upstreams.length >= 5) {
-      setError(`A client can use at most 5 resolvers`)
+
+    const routesByClient = new Map(upstreamRoutes.map((route) => [route.client, route]))
+    const alreadyAssigned = new Set(
+      clients.filter((client) => routesByClient.get(client)?.upstreams.includes(newRouteUpstream)),
+    )
+    const pendingClients = clients.filter((client) => !alreadyAssigned.has(client))
+
+    if (pendingClients.length === 0) {
+      setError(clients.length === 1
+        ? `Resolver is already assigned to ${clients[0]}`
+        : 'Resolver is already assigned to all selected clients')
       return
     }
-    setUpstreamRoutes((current) => existing
-      ? current.map((route) => route.client === client
-        ? { ...route, upstreams: [...route.upstreams, newRouteUpstream] }
-        : route)
-      : [...current, { client, upstreams: [newRouteUpstream] }])
+
+    const fullClients = pendingClients.filter((client) => (routesByClient.get(client)?.upstreams.length ?? 0) >= 5)
+    if (fullClients.length > 0) {
+      setError(fullClients.length === 1
+        ? 'A client can use at most 5 resolvers'
+        : `A client can use at most 5 resolvers: ${fullClients.slice(0, 3).join(', ')}${fullClients.length > 3 ? ', ...' : ''}`)
+      return
+    }
+
+    const newRuleCount = pendingClients.filter((client) => !routesByClient.has(client)).length
+    if (upstreamRoutes.length + newRuleCount > MAX_CLIENT_UPSTREAM_RULES) {
+      setError(`At most ${MAX_CLIENT_UPSTREAM_RULES} client upstream rules are allowed`)
+      return
+    }
+
+    setUpstreamRoutes((current) => {
+      const byClient = new Map(current.map((route) => [route.client, { ...route, upstreams: [...route.upstreams] }]))
+      for (const client of pendingClients) {
+        const existing = byClient.get(client)
+        if (existing) {
+          existing.upstreams.push(newRouteUpstream)
+        } else {
+          byClient.set(client, { client, upstreams: [newRouteUpstream] })
+        }
+      }
+      return [...byClient.values()]
+    })
     setNewRouteClient('')
     setError(null)
   }
@@ -268,10 +304,27 @@ export default function UpstreamSettings() {
     }
   }
 
-  const pendingRouteClient = newRouteClient.trim()
-  const pendingRoute = upstreamRoutes.find((route) => route.client === pendingRouteClient)
-  const pendingRouteDuplicate = Boolean(pendingRoute?.upstreams.includes(newRouteUpstream))
-  const pendingRouteFull = Boolean(pendingRoute && pendingRoute.upstreams.length >= 5)
+  const routeInputPreview = (() => {
+    const input = newRouteClient.trim()
+    if (!input) return null
+    try {
+      return { clients: expandClientIdentifiers(input), error: null as string | null }
+    } catch (previewError) {
+      return {
+        clients: [] as string[],
+        error: previewError instanceof Error ? previewError.message : 'Invalid client identifier',
+      }
+    }
+  })()
+  const previewClients = routeInputPreview?.clients ?? []
+  const routesByPreviewClient = new Map(upstreamRoutes.map((route) => [route.client, route]))
+  const pendingRouteAllAssigned = previewClients.length > 0 && previewClients.every((client) =>
+    routesByPreviewClient.get(client)?.upstreams.includes(newRouteUpstream),
+  )
+  const pendingRouteFull = previewClients.some((client) => {
+    const route = routesByPreviewClient.get(client)
+    return Boolean(route && !route.upstreams.includes(newRouteUpstream) && route.upstreams.length >= 5)
+  })
 
   return (
     <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
@@ -465,7 +518,7 @@ export default function UpstreamSettings() {
         <div className="mb-4 flex items-baseline justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Client routing</h2>
-            <p className="mt-1 text-sm text-gray-500">Assign a resolver to a client IP or subnet. Only resolvers listed above are available here. An exact IP rule takes precedence over a matching subnet.</p>
+            <p className="mt-1 text-sm text-gray-500">Assign a resolver to a client IP, subnet, comma-separated list, or IP range. Only resolvers listed above are available here. An exact IP rule takes precedence over a matching subnet.</p>
           </div>
           <span className="text-sm tabular-nums text-gray-500">{upstreamRoutes.length}</span>
         </div>
@@ -474,7 +527,7 @@ export default function UpstreamSettings() {
           <input
             className="input text-sm"
             aria-label="Client IP or subnet"
-            placeholder="192.168.0.5 or 192.168.0.0/24"
+            placeholder="192.168.0.5, 192.168.10.1-8, or 192.168.0.0/24"
             value={newRouteClient}
             onChange={(event) => setNewRouteClient(event.target.value)}
             disabled={loading}
@@ -506,13 +559,21 @@ export default function UpstreamSettings() {
             type="button"
             className="btn-secondary whitespace-nowrap justify-center"
             onClick={addUpstreamRoute}
-            disabled={loading || !pendingRouteClient || !newRouteUpstream || pendingRouteDuplicate || pendingRouteFull}
+            disabled={loading || !newRouteClient.trim() || !newRouteUpstream || pendingRouteAllAssigned || pendingRouteFull}
           >
             <Plus size={14} /> Add routing rule
           </button>
         </div>
 
-        <p className="mt-2 text-xs text-gray-500">Adding the same client again assigns another resolver (up to five).</p>
+        <p className="mt-2 text-xs text-gray-500">Use commas for multiple clients and ranges like 192.168.10.1-8 (expanded to individual IP rules). Adding the same client again assigns another resolver (up to five).</p>
+        {routeInputPreview && !routeInputPreview.error && routeInputPreview.clients.length > 1 && (
+          <p className="mt-1 text-xs text-gray-500">
+            Expands to {routeInputPreview.clients.length} client rules
+            {routeInputPreview.clients.length > 6
+              ? ` (${routeInputPreview.clients.slice(0, 6).join(', ')}, ...)`
+              : `: ${routeInputPreview.clients.join(', ')}`}
+          </p>
+        )}
 
         {upstreams.length === 0 && clientDoHResolvers.length === 0 && <p className="mt-3 text-sm text-gray-500">Add a routing-only resolver or a default resolver before creating client routing rules.</p>}
         {upstreamRoutes.length > 0 && (

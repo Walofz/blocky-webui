@@ -4,7 +4,7 @@ import os from 'os'
 import path from 'path'
 import yaml from 'js-yaml'
 import { generateBlockyConfig } from '../generateService'
-import { BootstrapDnsSchema, ConditionalUpstreamsSchema, CustomConfig, CustomConfigSchema, ListUpdateScheduleSchema, UpstreamSchema, validateCustomConfig } from '../../config/schema'
+import { BootstrapDnsSchema, ConditionalUpstreamsSchema, CustomConfig, CustomConfigSchema, ListUpdateScheduleSchema, UpstreamRoutesSchema, UpstreamSchema, validateCustomConfig } from '../../config/schema'
 
 function main() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'blocky-generate-'))
@@ -20,6 +20,35 @@ function main() {
   ])
   assert.deepStrictEqual(CustomConfigSchema.parse({ bootstrapDns: [] }).bootstrapDns, [])
   assert.deepStrictEqual(CustomConfigSchema.parse({}).conditionalUpstreams, [])
+  assert.deepStrictEqual(CustomConfigSchema.parse({}).upstreamRoutes, [])
+  assert.deepStrictEqual(UpstreamRoutesSchema.parse([
+    { client: '192.168.10.1-3', upstream: '1.1.1.1' },
+    { client: '192.168.10.10, 192.168.10.19,192.168.10.30', upstreams: ['1.1.1.1', '8.8.8.8'] },
+    { client: '10.0.0.250-10.0.1.1', upstreams: ['1.1.1.1'] },
+  ]), [
+    { client: '192.168.10.1', upstreams: ['1.1.1.1'] },
+    { client: '192.168.10.2', upstreams: ['1.1.1.1'] },
+    { client: '192.168.10.3', upstreams: ['1.1.1.1'] },
+    { client: '192.168.10.10', upstreams: ['1.1.1.1', '8.8.8.8'] },
+    { client: '192.168.10.19', upstreams: ['1.1.1.1', '8.8.8.8'] },
+    { client: '192.168.10.30', upstreams: ['1.1.1.1', '8.8.8.8'] },
+    { client: '10.0.0.250', upstreams: ['1.1.1.1'] },
+    { client: '10.0.0.251', upstreams: ['1.1.1.1'] },
+    { client: '10.0.0.252', upstreams: ['1.1.1.1'] },
+    { client: '10.0.0.253', upstreams: ['1.1.1.1'] },
+    { client: '10.0.0.254', upstreams: ['1.1.1.1'] },
+    { client: '10.0.0.255', upstreams: ['1.1.1.1'] },
+    { client: '10.0.1.0', upstreams: ['1.1.1.1'] },
+    { client: '10.0.1.1', upstreams: ['1.1.1.1'] },
+  ], 'client routing should expand IPv4 ranges and comma-separated lists')
+  assert.deepStrictEqual(
+    UpstreamRoutesSchema.parse([{ client: '192.168.10.1-3,192.168.10.2', upstreams: ['1.1.1.1'] }]).map((route) => route.client),
+    ['192.168.10.1', '192.168.10.2', '192.168.10.3'],
+    'expanded client identifiers should be de-duplicated',
+  )
+  assert.throws(() => UpstreamRoutesSchema.parse([{ client: '192.168.10.8-1', upstreams: ['1.1.1.1'] }]))
+  assert.throws(() => UpstreamRoutesSchema.parse([{ client: '192.168.10.1-129', upstreams: ['1.1.1.1'] }]))
+  assert.throws(() => UpstreamRoutesSchema.parse([{ client: 'not-a-client', upstreams: ['1.1.1.1'] }]))
   assert.deepStrictEqual(ConditionalUpstreamsSchema.parse([
     { domain: '*.Fritz.Box.', upstreams: ['192.168.178.1', '192.168.178.1', 'tcp-tls:dns.example:853'] },
     { domain: 'lan', upstreams: ['https://dns.example/dns-query'] },

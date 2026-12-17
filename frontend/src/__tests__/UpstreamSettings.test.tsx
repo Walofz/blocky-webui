@@ -138,6 +138,87 @@ describe('Upstream DNS settings', () => {
     })
   })
 
+  it('expands an IPv4 range shorthand into multiple client routing rules', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
+      target: { value: '192.168.10.1-3' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Client upstream' }), {
+      target: { value: 'https://cloudflare-dns.com/dns-query' },
+    })
+
+    expect(screen.getByText(/Expands to 3 client rules: 192\.168\.10\.1, 192\.168\.10\.2, 192\.168\.10\.3/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
+    expect(screen.getByText('192.168.10.1')).toBeInTheDocument()
+    expect(screen.getByText('192.168.10.2')).toBeInTheDocument()
+    expect(screen.getByText('192.168.10.3')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query'],
+        { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+        [],
+        [
+          { client: '192.168.10.1', upstreams: ['https://cloudflare-dns.com/dns-query'] },
+          { client: '192.168.10.2', upstreams: ['https://cloudflare-dns.com/dns-query'] },
+          { client: '192.168.10.3', upstreams: ['https://cloudflare-dns.com/dns-query'] },
+        ],
+        [],
+        undefined,
+        [],
+      )
+    })
+  })
+
+  it('adds comma-separated clients as separate client routing rules', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
+      target: { value: '192.168.10.10, 192.168.10.19, 192.168.10.30' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Client upstream' }), {
+      target: { value: 'https://cloudflare-dns.com/dns-query' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(logsApi.saveUpstreams).toHaveBeenCalledWith(
+        ['https://cloudflare-dns.com/dns-query'],
+        { 'https://cloudflare-dns.com/dns-query': 'Cloudflare' },
+        [],
+        [
+          { client: '192.168.10.10', upstreams: ['https://cloudflare-dns.com/dns-query'] },
+          { client: '192.168.10.19', upstreams: ['https://cloudflare-dns.com/dns-query'] },
+          { client: '192.168.10.30', upstreams: ['https://cloudflare-dns.com/dns-query'] },
+        ],
+        [],
+        undefined,
+        [],
+      )
+    })
+  })
+
+  it('rejects an invalid client range before saving', async () => {
+    render(<UpstreamSettings />)
+
+    await screen.findByRole('textbox', { name: 'Alias for https://cloudflare-dns.com/dns-query' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Client IP or subnet' }), {
+      target: { value: '192.168.10.8-1' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Client upstream' }), {
+      target: { value: 'https://cloudflare-dns.com/dns-query' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add routing rule' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid IPv4 range')
+    expect(screen.queryByRole('button', { name: 'Remove client upstream rule 192.168.10.8' })).not.toBeInTheDocument()
+  })
+
   it('assigns multiple resolvers to one client rule', async () => {
     vi.mocked(logsApi.getUpstreamConfig).mockResolvedValueOnce({
       upstreams: ['https://cloudflare-dns.com/dns-query', 'tcp-tls:dns.google:853'],

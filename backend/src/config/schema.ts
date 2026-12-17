@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import cron from 'node-cron'
-import net from 'net'
+import { expandClientIdentifiers, isClientIpOrCidr, MAX_CLIENT_UPSTREAM_RULES } from './clientIdentifiers'
 
 // ─── Ads Profile ──────────────────────────────────────────────────────────────
 
@@ -78,19 +78,7 @@ export const UpstreamSchema = z
   .max(5, 'Upstream can have at most 5 entries')
   .transform((items) => Array.from(new Set(items)))
 
-function isClientIpOrCidr(value: string): boolean {
-  const [address, prefixText, ...extra] = value.split('/')
-  if (extra.length > 0) return false
-
-  const version = net.isIP(address)
-  if (!version) return false
-  if (prefixText === undefined) return true
-
-  const prefix = Number(prefixText)
-  return /^\d+$/.test(prefixText) && Number.isInteger(prefix) && prefix >= 0 && prefix <= (version === 4 ? 32 : 128)
-}
-
-export const UpstreamRouteSchema = z.preprocess(
+const UpstreamRouteInputSchema = z.preprocess(
   (value) => {
     if (!value || typeof value !== 'object') return value
     const route = value as { upstream?: unknown; upstreams?: unknown }
@@ -100,7 +88,7 @@ export const UpstreamRouteSchema = z.preprocess(
     return value
   },
   z.object({
-    client: z.string().trim().min(1).refine(isClientIpOrCidr, 'Client must be an IP address or CIDR subnet'),
+    client: z.string().trim().min(1, 'Client is required'),
     upstreams: z
       .array(UpstreamEntrySchema)
       .min(1, 'Add at least one resolver')
@@ -108,8 +96,57 @@ export const UpstreamRouteSchema = z.preprocess(
       .transform((items) => Array.from(new Set(items))),
   }),
 )
-export const UpstreamRoutesSchema = z.array(UpstreamRouteSchema).max(128, 'At most 128 client upstream rules are allowed')
-export type UpstreamRoute = z.infer<typeof UpstreamRouteSchema>
+
+export type UpstreamRoute = z.infer<typeof UpstreamRouteInputSchema>
+
+export const UpstreamRouteSchema = UpstreamRouteInputSchema.refine(
+  (route) => isClientIpOrCidr(route.client),
+  { path: ['client'], message: 'Client must be an IP address or CIDR subnet' },
+)
+
+export const UpstreamRoutesSchema = z.array(z.unknown()).transform((items, ctx) => {
+  const routes: UpstreamRoute[] = []
+
+  items.forEach((item, index) => {
+    const parsed = UpstreamRouteInputSchema.safeParse(item)
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [index, ...issue.path],
+          message: issue.message,
+        })
+      }
+      return
+    }
+
+    let clients: string[]
+    try {
+      clients = expandClientIdentifiers(parsed.data.client)
+    } catch (err) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [index, 'client'],
+        message: err instanceof Error ? err.message : 'Invalid client identifier',
+      })
+      return
+    }
+
+    for (const client of clients) {
+      routes.push({ client, upstreams: parsed.data.upstreams })
+    }
+  })
+
+  if (routes.length > MAX_CLIENT_UPSTREAM_RULES) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `At most ${MAX_CLIENT_UPSTREAM_RULES} client upstream rules are allowed`,
+    })
+    return z.NEVER
+  }
+
+  return routes
+})
 
 export const ClientDoHResolverSchema = z.object({
   upstream: UpstreamEntrySchema,
